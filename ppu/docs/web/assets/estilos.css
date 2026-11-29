@@ -12,6 +12,16 @@ code { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; }
   .dc-outline { position: sticky; top: 112px; max-height: calc(100vh - 160px); overflow-y: auto; }
 }
 
+/* Ejes x (derecha) e y (abajo) alrededor de una cuadrícula de píxeles.
+   Uso: <div class="ejes" ...><span class="ex"></span><span class="ey"></span>…</div> */
+.ejes { position: relative; margin: 22px 30px 30px 22px; }
+.ejes > .ex { position: absolute; top: -14px; left: -1px; right: -18px; border-top: 2px solid #6B7280; }
+.ejes > .ex::after { content: ''; position: absolute; right: -1px; top: -6px; border-left: 9px solid #6B7280; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+.ejes > .ex::before { content: 'x'; position: absolute; right: -14px; top: -10px; font: 600 12px/1 'JetBrains Mono', monospace; color: #4B5563; }
+.ejes > .ey { position: absolute; left: -14px; top: -1px; bottom: -18px; border-left: 2px solid #6B7280; }
+.ejes > .ey::after { content: ''; position: absolute; bottom: -1px; left: -6px; border-top: 9px solid #6B7280; border-left: 5px solid transparent; border-right: 5px solid transparent; }
+.ejes > .ey::before { content: 'y'; position: absolute; bottom: -17px; left: -4px; font: 600 12px/1 'JetBrains Mono', monospace; color: #4B5563; }
+
 /* Animación de scroll del ejemplo de bg_load_map. */
 @keyframes dcScroll { from { transform: translateX(0); } to { transform: translateX(-112px); } }
 .dc-scroll { animation: dcScroll 3s linear infinite; }

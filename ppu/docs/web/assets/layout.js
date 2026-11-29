@@ -17,10 +17,20 @@
         { id: 'tecnica', nombre: 'Referencia técnica', archivo: null, resumen: 'Referencia técnica' },
         { id: 'recorrido', nombre: 'Recorrido', archivo: 'carga-rom/recorrido.html', resumen: 'Recorrido: cargar un nivel paso a paso' }
       ]
+    },
+    {
+      id: 'blitter',
+      nombre: 'Dibujo inmediato (blitter)',
+      descripcion: 'Los comandos que ejecuta el blitter: elegir destino y recorte, dibujar formas y degradados, y copiar imágenes.',
+      opciones: [
+        { id: 'visual', nombre: 'Referencia visual', archivo: 'blitter/visual.html', resumen: 'Referencia visual: fichas por función' },
+        { id: 'tecnica', nombre: 'Referencia técnica', archivo: null, resumen: 'Referencia técnica' },
+        { id: 'recorrido', nombre: 'Recorrido', archivo: 'blitter/recorrido.html', resumen: 'Recorrido: componer una imagen paso a paso' }
+      ]
     }
   ];
 
-  var PROXIMAMENTE = ['Memorias y arquitectura', 'Ciclo de vida y frame', 'Dibujo inmediato', 'Sprites', 'Fondo y HUD', 'Consultas y errores'];
+  var PROXIMAMENTE = ['Memorias y arquitectura', 'Ciclo de vida y frame', 'Sprites', 'Fondo y HUD', 'Consultas y errores'];
 
   var body = document.body;
   var raiz = body.dataset.raiz || '';
@@ -40,9 +50,9 @@
 
   function Temas(activo) {
     var html = '<div style="display: flex; flex-direction: column; gap: 28px; font-family: Inter, system-ui, sans-serif; color: #14171C">';
-    TEMAS.forEach(function (tema) {
+    TEMAS.forEach(function (tema, i) {
       html += '<div style="display: flex; flex-direction: column; gap: 2px">' +
-        '<div style="padding: 0 12px 8px; ' + ETIQUETA + '">Temas</div>' +
+        (i === 0 ? '<div style="padding: 0 12px 8px; ' + ETIQUETA + '">Temas</div>' : '') +
         '<div style="padding: 10px 12px; font-size: 15px; font-weight: 700">' + tema.nombre + '</div>';
       tema.opciones.forEach(function (op) {
         var base = 'min-height: 44px; box-sizing: border-box; padding: 0 12px 0 24px; display: flex; align-items: center; gap: 8px; border-radius: 8px; font-size: 14px; text-decoration: none; ';

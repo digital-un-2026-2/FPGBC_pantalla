@@ -305,7 +305,7 @@ Puntos abiertos que pueden agregar o cambiar funciones; conviene cerrarlos antes
 - [x] **Distribución de las hojas de sprites en memoria**: cómo se acomodan los estados de un sprite dentro de la imagen (lado a lado o apilados) y qué alineación se exige. Respuesta: En hardware se consideran imágenes con los estados apilados verticalmente y de tamaño par. Se indicará al equipo de software para que la herramienta de assets genere las hojas así. Ver sección 11.
 - [ ] **Asignador de la memoria de video**: qué hacer con la fragmentación al cargar y liberar imágenes de distinto tamaño. Respuesta: Pendiente importante
 - [x] **Formato de las entradas de hardware** (sprites, mapas, tileset): el de la sección 3 es una propuesta. Respuesta: Se acepta usar el propuesto
-- [ ] **Presupuesto del blitter por frame**: cómo lo reporta el backend de PC para que el juego no exceda lo que el hardware alcanza a dibujar. Respuesta: Pendiente importante
+- [ ] **Presupuesto del blitter por frame**: cómo lo reporta el backend de PC para que el juego no exceda lo que el hardware alcanza a dibujar. Respuesta: Pendiente importante Nota: Por ahora se esta considerando que varias cosas son comandos que se colocan en una cola y despues son evaluados, sin embargo puede que esto no convenga ya que se debe tener un limite de comandos para que depues la generación de un frame no sea muy lenta. Una aproximación a esto es dejar como esta y llamar a present más seguido, por lo que habria frames que no tendrian todo su contenido pero estarian a tiempo. La otra es que la cola de comandos sea "pequeña" y se evaluen automaticamente cuando este llena, y present sirva más para enviar los comandos faltanes y cambiar de frame buffer, teniendo en cuenta que vsync es la que sincroniza si ya esta el frame listo/enviado, se tiene que considerar.
 
 ## 11. Discusión
 
@@ -335,3 +335,4 @@ separados 32 B
 - **Alineación a 4 B.** Un píxel ocupa 2 B y la memoria está alineada a 4 B. Con un ancho (stride) o una *x* de región impares, el inicio de algunas filas cae a mitad de palabra.
 
 **Decisión.** En hardware se consideran imágenes con los estados apilados verticalmente y de tamaño par. Con ancho par, el stride es par y el inicio de cada fila queda alineado a 4 B. Se indicará al equipo de software para que la herramienta de assets genere las hojas de sprites de esta forma.
+

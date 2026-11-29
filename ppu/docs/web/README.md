@@ -14,11 +14,14 @@ Las fuentes se cargan desde Google Fonts; sin conexión la página usa las fuent
 web/
 ├── index.html            Página de inicio con la lista de temas
 ├── assets/
-│   ├── estilos.css       Estilos compartidos (header y paneles fijos, animaciones)
+│   ├── estilos.css       Estilos compartidos (header y paneles fijos, ejes de las cuadrículas, animaciones)
 │   └── layout.js         Partes compartidas: barra superior, temas, pestañas y "otras opciones"
-└── carga-rom/            Tema "Cargas desde la ROM"
+├── carga-rom/            Tema "Cargas desde la ROM"
+│   ├── visual.html       Referencia visual: fichas por función
+│   └── recorrido.html    Recorrido: cargar un nivel paso a paso
+└── blitter/              Tema "Dibujo inmediato (blitter)"
     ├── visual.html       Referencia visual: fichas por función
-    └── recorrido.html    Recorrido: cargar un nivel paso a paso
+    └── recorrido.html    Recorrido: componer una imagen paso a paso
 ```
 
 Cada tema tiene tres opciones: referencia visual, referencia técnica y recorrido. Las partes que se repiten en todas las páginas se definen una sola vez en `assets/layout.js`. Cada página solo marca dónde van con `<div data-componente="...">`.
