@@ -6,7 +6,8 @@ MODELS := sim/models
 CHECKS := sim/checks
 
 MODULES := lp_tx hs_packer init_sequencer frame_timing link_fsm phy_if reg video_source \
-	ppu_video_source clock_gen clock_ddr hs_serializer dphy_pads clock_data_phase \
+	ppu_video_source ppu_framebuffer_reader ppu_framebuffer_video \
+	clock_gen clock_ddr hs_serializer dphy_pads clock_data_phase \
 	panel_startup backlight_control mipi_tx
 
 vpath %_TB.v $(wildcard sim/unit/* sim/integration/*)
@@ -54,6 +55,10 @@ $(SIM_OUT)/reg.vvp: $(REG)
 $(SIM_OUT)/video_source.vvp: BENCH_FLAGS := -Pvideo_source_TB.PROFILE=1
 $(SIM_OUT)/video_source.vvp: $(filter rtl/video_source/%,$(RTL))
 $(SIM_OUT)/ppu_video_source.vvp: $(filter rtl/video_source/ppu_%.v $(MIPI)/%,$(RTL))
+FRAMEBUFFER_SIM := $(FRAMEBUFFER_RTL) $(MODELS)/ppu_framebuffer_memory.v
+$(SIM_OUT)/ppu_framebuffer_reader.vvp: $(FRAMEBUFFER_SIM)
+$(SIM_OUT)/ppu_framebuffer_video.vvp: $(FRAMEBUFFER_SIM) \
+	$(filter rtl/video_source/ppu_%.v $(MIPI)/%,$(RTL))
 $(SIM_OUT)/clock_gen.vvp: $(PHY)/clock_gen.v $(MODELS)/rpll_model.v
 $(SIM_OUT)/clock_ddr.vvp: $(PHY)/clock_ddr.v $(MODELS)/clock_ddr/primitives_model.v
 $(SIM_OUT)/hs_serializer.vvp: $(PHY)/hs_serializer.v $(MODELS)/oser8_model.v
