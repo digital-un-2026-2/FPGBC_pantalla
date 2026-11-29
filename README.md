@@ -1,82 +1,52 @@
-# Inicialización LP de la pantalla FPGBC
+# Pantalla FPGBC
 
-Objetivo: transmitir autónomamente los **18 paquetes DSI y sus esperas**
-extraídos de `LP_MIPI_DSI.kvdat`, sin CPU, UART ni vídeo HS.
+Transmisor MIPI DSI unidireccional en Verilog para la placa FunnyPlaying
+FPGBC con FPGA Gowin GW2AR-LV18EQ144PC8/I7 y LCD de 720 × 720. En placa
+muestra ocho barras RGB888 con brillo máximo. Usa una referencia de 40 MHz,
+dos carriles de datos y un par de reloj diferencial.
 
-## Arquitectura
+El top LiteX/Migen integra el prearranque del panel, un secuenciador de
+comandos LP y una fuente de barras sin framebuffer. `mipi_tx` organiza el
+tráfico LP y las ráfagas de vídeo HS; `phy` gobierna los drivers de salida,
+serializa los datos y reenvía el reloj.
 
-```text
-clk40 + reset
-      │
-      ▼
-secuenciador_init ◄── ROM de descriptores (base, longitud, espera)
-      │                         │
-      │ solicitud / longitud    ▼
-      ├─────────────────── ROM de paquetes
-      │                         │ byte solicitado por pos
-      ▼                         ▼
-                    motor_lpdt
-                         │ estado_D0 = {P,N}
-                         ▼
-                 interfaz física LP
-                         │
-                     D0P / D0N
-```
+## Entorno, compilación y carga
 
-El motor devuelve `aceptado`, `ocupado` y `terminado` al secuenciador.
-La interfaz física debe confirmar su preparación antes de autorizar el envío.
-Al terminar la secuencia se mantiene LP-11; **no se entra a HS**.
-
-## Estado real
-
-- Secuenciador adaptado a los **18 paquetes capturados**: 204 bytes en ROM,
-  con cabeceras, ECC, payload y CRC exactos.
-- Longitud, posición e índice de paso de **5 bits**. Paquetes de hasta
-  **22 bytes DSI**, sin contar el selector `87`.
-- Motor parametrizable verificado con `ANCHO_LONGITUD=3`, `4` y `5`
-  (1–7, 1–15 y 1–31 bytes, respectivamente).
-- Esperas nominales posteriores de **9 ms y 65 ms** a 40 MHz.
-  El control añade 225 ns entre ráfagas; después del último paquete no hay
-  espera adicional programada.
-- PHY lógico y [top de integración LiteX/Migen](gateware/README.md) implementados;
-  buffers Gowin y restricciones candidatos, sin validación eléctrica.
-- Botón de reset global y auditorías offline de pads y fusibles implementados;
-  las seis ramas HS permanecen deshabilitadas.
-- Se retiraron los arneses LiteX/UART/LiteScope y la prueba de otra placa.
-  La nueva integración solo conecta los RTL de inicialización, sin CPU ni UART.
-
-La reproducción está verificada digitalmente. La comparación de la captura
-física de la iteración 2 confirma los bytes de los 18 paquetes, pero quedan
-diferencias de arranque y temporización; no hay validación de recepción del LCD.
-
-## Documentación y pruebas
-
-- [Arquitectura y contrato de implementación](docs/arquitectura.md).
-- [Secuencia capturada](docs/secuencia_capturada.md).
-- [Hardware y precauciones](docs/hardware.md).
-- [Flujo de simulación](docs/flujo_de_trabajo.md).
-- [Validación LPDT en placa por captura de seis canales](docs/validacion_lpdt.md).
-- [Comparación de la captura de la iteración 2](docs/comparacion_LP_ITERATION_2.md).
-- [Auditoría de E/S y fusibles](docs/revision_io_lp.md).
-- [Herramientas de comparación y empaquetado LP](scripts/README.md).
-- [Motor LPDT](motor_lpdt/README.md).
-- [Secuenciador](secuenciador_init/README.md).
-- [Motor PHY](motor_phy/README.md): flujo, FSM, datapath y RTL lógico.
-- [Integración de pads y platform](gateware/README.md).
+Instala [Pixi](https://pixi.sh/) en Linux x86-64. Desde la raíz:
 
 ```sh
-pixi run test
-pixi run test-init
-pixi run test-phy
-pixi run test-gateware
-pixi run test-captures
+pixi install --locked
+pixi shell
+make build
+make configure-gowin
 ```
 
-Las pruebas reconstruyen los 18 paquetes desde D0, comprueban ECC/CRC y
-miden las esperas completas. No verifican recepción eléctrica del panel.
-No se programa la FPGA ni se escribe flash.
+`make build` (también `make`) genera `build/fpgbc.fs`.
+`make configure-gowin` lo actualiza si hace falta y programa la SRAM
+mediante openFPGALoader y un FT232RL. La carga es volátil y no escribe la
+flash. Consulta el [cableado](docs/hardware.md#programador) antes de conectar
+el programador.
 
-Las capturas `.kvdat` se conservan localmente y están ignoradas por Git.
-La ROM y las pruebas contienen los bytes de referencia necesarios para
-simular sin esos archivos. Solo el comparador de capturas requiere aportarlos.
-Los productos de síntesis, simulación y empaquetado tampoco se versionan.
+## Simulación y mantenimiento
+
+```sh
+make test
+make sim MODULE=lp_tx
+make wave MODULE=lp_tx
+make clean
+make help
+```
+
+`test` ejecuta la regresión sin interfaz gráfica; `sim` ejecuta un banco y
+genera ondas en `build/sim/`; `wave` abre las ondas generadas en GTKWave.
+`clean` borra los productos del flujo y `help` lista los objetivos y bancos.
+
+## Repositorio
+
+- [`rtl/`](rtl/): transmisor, fuente de barras, PHY y control de placa.
+- [`gateware/`](gateware/), [`constraints/`](constraints/): integración LiteX/Migen, pinout y restricciones.
+- [`sim/`](sim/), [`tools/`](tools/): bancos, modelos y utilidades de desarrollo.
+
+[Arquitectura](docs/arquitectura.md) · [Hardware](docs/hardware.md) ·
+[Temporización y protocolo](docs/temporizacion_dsi.md) ·
+[Desarrollo y simulación](docs/desarrollo.md)

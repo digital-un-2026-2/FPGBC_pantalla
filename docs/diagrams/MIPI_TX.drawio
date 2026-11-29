@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net">
+  <diagram name="Control y datapath">
+    <mxGraphModel grid="1" page="1" pageWidth="1200" pageHeight="650">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="tx" parent="1" vertex="1" value="MIPI_TX — CLK_BYTE / RST_BYTE" style="swimlane;startSize=30;fontStyle=1;fillColor=#f5f5f5;">
+          <mxGeometry x="255" y="40" width="670" height="545" as="geometry"/>
+        </mxCell>
+        <mxCell id="init" parent="1" vertex="1" value="INIT_SEQUENCER" style="rounded=1;fillColor=#dae8fc;">
+          <mxGeometry x="15" y="155" width="150" height="55" as="geometry"/>
+        </mxCell>
+        <mxCell id="video" parent="1" vertex="1" value="VIDEO_SOURCE" style="rounded=1;fillColor=#dae8fc;">
+          <mxGeometry x="15" y="425" width="150" height="55" as="geometry"/>
+        </mxCell>
+        <mxCell id="link" parent="1" vertex="1" value="&lt;b&gt;LINK_FSM&lt;/b&gt;&lt;br&gt;Arbitraje y timer de fase&lt;br&gt;FRAME_TIMING: índice y descriptor" style="rounded=1;html=1;fillColor=#fff2cc;">
+          <mxGeometry x="400" y="115" width="240" height="85" as="geometry"/>
+        </mxCell>
+        <mxCell id="lp" parent="1" vertex="1" value="&lt;b&gt;LP_TX&lt;/b&gt;&lt;br&gt;Selector 87 y LPDT en D0" style="rounded=1;html=1;fillColor=#dae8fc;">
+          <mxGeometry x="320" y="285" width="175" height="65" as="geometry"/>
+        </mxCell>
+        <mxCell id="hs" parent="1" vertex="1" value="&lt;b&gt;HS_PACKER&lt;/b&gt;&lt;br&gt;Prefijo, RGB, CRC, EoTp" style="rounded=1;html=1;fillColor=#dae8fc;">
+          <mxGeometry x="320" y="425" width="175" height="65" as="geometry"/>
+        </mxCell>
+        <mxCell id="if" parent="1" vertex="1" value="&lt;b&gt;PHY_IF&lt;/b&gt;&lt;br&gt;Selección LP, SoT o datos HS&lt;br&gt;Registros de salida en ↓" style="rounded=1;html=1;fillColor=#d5e8d4;">
+          <mxGeometry x="680" y="320" width="195" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="phy" parent="1" vertex="1" value="PHY" style="rounded=1;fillColor=#d5e8d4;">
+          <mxGeometry x="1070" y="265" width="100" height="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="initctrl" parent="1" edge="1" source="init" target="link" value="Solicitud / admisión / fin" style="edgeStyle=orthogonalEdgeStyle;startArrow=classic;dashed=1;entryX=0;entryY=.75;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="initdata" parent="1" edge="1" source="init" target="lp" value="INIT_BYTE / INIT_LAST" style="edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=.85;entryX=0;entryY=.28;"><mxGeometry relative="1" as="geometry"><mxPoint x="65" y="16" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="initnext" parent="1" edge="1" source="lp" target="init" value="INIT_NEXT" style="edgeStyle=orthogonalEdgeStyle;dashed=1;exitX=0;exitY=.75;entryX=.35;entryY=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="vidctrl" parent="1" edge="1" source="video" target="link" value="VID_REQ / VID_LINE_RDY" style="edgeStyle=orthogonalEdgeStyle;dashed=1;exitX=.3;exitY=0;entryX=0;entryY=.2;"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="60" y="375"/><mxPoint x="198" y="375"/><mxPoint x="198" y="132"/></Array></mxGeometry></mxCell>
+        <mxCell id="viddata" parent="1" edge="1" source="video" target="hs" value="VID_WORD" style="edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=.35;entryX=0;entryY=.3;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="vidread" parent="1" edge="1" source="hs" target="video" value="VID_RD" style="edgeStyle=orthogonalEdgeStyle;dashed=1;exitX=0;exitY=.72;entryX=1;entryY=.84;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="lpctrl" parent="1" edge="1" source="link" target="lp" value="LP_START / LP_DONE" style="edgeStyle=orthogonalEdgeStyle;startArrow=classic;dashed=1;exitX=.12;exitY=1;entryX=.62;entryY=0;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="hsctrl" parent="1" edge="1" source="link" target="hs" value="BURST_KIND / PK_START / PK_DONE" style="edgeStyle=orthogonalEdgeStyle;startArrow=classic;dashed=1;exitX=.5;exitY=1;entryX=.75;entryY=0;"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="522" y="387"/></Array><mxPoint y="14" as="offset"/></mxGeometry></mxCell>
+        <mxCell id="ifctrl" parent="1" edge="1" source="link" target="if" value="SEL_OUT / LP_FORCE / SOT_EN" style="edgeStyle=orthogonalEdgeStyle;dashed=1;exitX=1;exitY=.84;entryX=.45;entryY=0;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="lpdata" parent="1" edge="1" source="lp" target="if" value="LP_D0" style="edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=.8;entryX=0;entryY=.19;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="hsdata" parent="1" edge="1" source="hs" target="if" value="WORD" style="edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=.5;entryX=0;entryY=.8;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="phyctrl" parent="1" edge="1" source="link" target="phy" value="HS_REQ / CLK_REQ →&lt;br&gt;← READY / LOCK" style="html=1;edgeStyle=orthogonalEdgeStyle;startArrow=classic;dashed=1;exitX=1;exitY=.2;entryX=.5;entryY=0;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="phydata" parent="1" edge="1" source="if" target="phy" value="LP_P / LP_N&lt;br&gt;HS_BYTE0 / HS_BYTE1" style="html=1;edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=.54;entryX=0;entryY=.8;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="legend" parent="1" vertex="1" value="Trazo continuo: datapath · trazo discontinuo: control" style="text;html=1;align=center;fontSize=14;">
+          <mxGeometry x="345" y="532" width="470" height="28" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
