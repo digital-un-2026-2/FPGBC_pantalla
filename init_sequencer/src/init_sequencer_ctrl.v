@@ -1,4 +1,6 @@
-module init_sequencer_ctrl (
+module init_sequencer_ctrl #(
+    parameter WARM_VIDEO = 1'b0
+) (
     input CLK_BYTE,
     input RST_BYTE,
     input [1:0] OP,
@@ -28,7 +30,12 @@ module init_sequencer_ctrl (
     if (RST_BYTE) STATE <= READ;
     else begin
       case (STATE)
-        READ: if (IS_BYTE) STATE <= REQUEST;
+        READ: begin
+          if (WARM_VIDEO) begin
+            // Con el panel ya configurado, esperar al PHY y usar solo el temporizador.
+            if (INIT_READY) STATE <= LOAD_DELAY;
+          end else if (IS_BYTE) STATE <= REQUEST;
+        end
         REQUEST: if (INIT_REQ && INIT_READY) STATE <= TX;
         TX: begin
           // LP_TX puede retirar INIT_NEXT en el ↓ que consume esta orden.
@@ -38,8 +45,9 @@ module init_sequencer_ctrl (
         LOAD_DELAY: STATE <= DONE_DELAY ? ADV_WAIT : DELAY;
         DELAY: if (DONE_DELAY) STATE <= ADV_WAIT;
         ADV_WAIT: begin
-          // Aquí ya ocurrió el único ↓ que incrementa tras la pausa.
-          if (IS_BYTE) STATE <= REQUEST;
+          // En modo ROM ya ocurrió el único ↓ que incrementa tras la pausa.
+          if (WARM_VIDEO) STATE <= DONE;
+          else if (IS_BYTE) STATE <= REQUEST;
           else if (IS_END) STATE <= DONE;
           else STATE <= READ;
         end
@@ -62,7 +70,7 @@ module init_sequencer_ctrl (
         TX:         INC_A = ADV_BYTE;
         LOAD_DELAY: START_DELAY = 1'b1;
         DELAY:      COUNT_DELAY = 1'b1;
-        ADV_WAIT:   INC_A = 1'b1;
+        ADV_WAIT:   INC_A = !WARM_VIDEO;
         DONE:       INIT_DONE = 1'b1;
         default: begin end
       endcase

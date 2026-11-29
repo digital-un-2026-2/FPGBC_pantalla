@@ -1,12 +1,15 @@
 // Relojes internos del PHY para GW2AR-LV18EQ144PC8/I7.
 // RESET reinicia la PLL, no es RST_BYTE. No se conmuta ni se inhibe un reloj
-// por LOCK o por peticiones de enlace. La fase de HS_CLK no se genera aquí.
-module clock_gen (
+// por LOCK o por peticiones de enlace.
+module clock_gen #(
+    parameter STOCK_CLK_OSER8 = 1'b0
+) (
     input  CLK_REF,
     input  RESET,
     output CLK_BYTE,
     output CLK_HS,
-    output LOCK_RAW
+    output LOCK_RAW,
+    output CLK_HS_FWD
 );
   rPLL #(
       .DEVICE("GW2AR-18"),
@@ -19,6 +22,9 @@ module clock_gen (
       .ODIV_SEL(4),             // 220 × 4 = 880 MHz en VCO.
       .CLKFB_SEL("internal"),
       .DYN_DA_EN("false"),
+      // PHASE=7 y DUTY=12 en los fusibles del PLL original (12 - 7 = 5).
+      .PSDA_SEL(STOCK_CLK_OSER8 ? "0111" : "0000"),
+      .DUTYDA_SEL(STOCK_CLK_OSER8 ? "0101" : "1000"),
       .CLKOUT_BYPASS("false"),
       .CLKOUTD_BYPASS("false"),
       .CLKOUTD_SRC("CLKOUT"),
@@ -36,7 +42,7 @@ module clock_gen (
       .FDLY(4'b0),
       .CLKOUT(CLK_HS),
       .CLKOUTD(CLK_BYTE),
-      .CLKOUTP(),
+      .CLKOUTP(CLK_HS_FWD),
       .CLKOUTD3(),
       .LOCK(LOCK_RAW)
   );

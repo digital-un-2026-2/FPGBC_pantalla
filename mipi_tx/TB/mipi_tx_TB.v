@@ -20,7 +20,9 @@ module mipi_tx_TB #(
     , parameter integer OSC_HZ = 25_000_000
 `endif
 `ifdef FPGBC_WHITE
-    , parameter bit WHITE = 1
+    , parameter bit WHITE = 1, PANEL = 0, PANEL_DCS = PANEL
+    , parameter bit KEEP_VIDEO_CLK = 0, START_CLK_ONCE = 0, EARLY_VIDEO_CLK = 0
+    , parameter bit PANEL_FRAME_743 = 0, WARM_VIDEO = 0, STOCK_CLK_OSER8 = 0
 `endif
 );
 `ifdef PHY_GOWIN
@@ -38,7 +40,7 @@ module mipi_tx_TB #(
 `ifdef DATA_TIMING
                      C_LINE = 1166,
 `else
-                     C_LINE = 1168,
+                     C_LINE = START_CLK_ONCE ? 1166 : (PANEL ? 1222 : 1168),
 `endif
 `else
                      C_LINE = 1166,
@@ -81,7 +83,13 @@ module mipi_tx_TB #(
   always #(HALF_NS) CLK_BYTE = !CLK_BYTE;
 `endif
 
-  localparam integer PACKETS = 18, DSI_BYTES = 204, ROM_WORDS = 223;
+`ifndef FPGBC_WHITE
+  localparam bit PANEL = 0;
+  localparam bit PANEL_DCS = 0;
+  localparam bit STOCK_CLK_OSER8 = 0;
+`endif
+  localparam integer PACKETS = PANEL_DCS ? 11 : 18, DSI_BYTES = PANEL_DCS ? 75 : 204,
+                     ROM_WORDS = PACKETS + DSI_BYTES + 1;
   localparam [2:0] ROM_BYTE = 3'b000, ROM_WAIT = 3'b011;  // {OP, LAST}.
   localparam [10:0] ROM_END = 11'h400;
   localparam integer PIX_BYTES = 2160, PIX_WORDS = PIX_BYTES / 2;
@@ -104,10 +112,16 @@ module mipi_tx_TB #(
 
   wire [1:0] D0_LP, D1_LP, CLK_LP;
   wire hs_activity;
+`ifdef FPGBC_WHITE
+  bit early_clk_allowed = 0;
+  wire unexpected_init_hs = early_clk_allowed ? {D0_HS, D1_HS} !== 4'bzzzz : hs_activity;
+`else
+  localparam bit early_clk_allowed = 0;
+  wire unexpected_init_hs = hs_activity;
+`endif
   wire [15:0] registered_word = {HS_BYTE1, HS_BYTE0};
 
-  // Referencia para el comparador, jamás alimenta el RTL. Se lee el HEX
-  // original; el secuenciador usa la tabla generada por su objetivo rom.
+  // Referencia del comparador: vectores del panel o HEX de la regresión LP.
   reg [10:0] reference_rom [0:ROM_WORDS-1];
   integer init_next_count;
   reg vid_rd_sample;
@@ -148,7 +162,9 @@ module mipi_tx_TB #(
 `ifdef PHY_SUPERVISED
       .LOCK_RAW(LOCK_RAW),
 `endif
-      .HS_REQ(HS_REQ), .CLK_REQ(CLK_REQ), .CLK_BYTE(CLK_BYTE), .READY(READY), .LOCK(LOCK),
+      .HS_REQ(HS_REQ), .CLK_REQ(CLK_REQ), .PREPARE_CLK(1'b0),
+      .PRE_LP_ACTIVE(1'b0), .PRE_LP_PN(6'b11_11_11), .LP_DRIVEN(),
+      .CLK_BYTE(CLK_BYTE), .READY(READY), .LOCK(LOCK),
       .LP_P(LP_P), .LP_N(LP_N), .HS_BYTE0(HS_BYTE0), .HS_BYTE1(HS_BYTE1),
       .LP_D0_P(D0_LP[1]), .LP_D0_N(D0_LP[0]), .LP_D1_P(D1_LP[1]), .LP_D1_N(D1_LP[0]),
       .LP_CLK_P(CLK_LP[1]), .LP_CLK_N(CLK_LP[0]),
@@ -210,10 +226,10 @@ module mipi_tx_TB #(
 
   // LP: se decodifican las salidas del PHY (pads en la prueba Gowin).
   task automatic check_lp_idle_lanes;
-    if ({D1_LP, CLK_LP} !== 4'b1111)
+    if (D1_LP !== 2'b11 || (!early_clk_allowed && CLK_LP !== 2'b11))
       $fatal(1, "ciclo %0d: LPDT debe mantener D1 y CLK en LP11", cycle);
     if ({INIT_DONE, VID_REQ, VID_LINE_RDY, vid_rd_sample, VID_RD, HS_REQ, CLK_REQ,
-         hs_activity} !== 0 || registered_word !== 16'h0000)
+         unexpected_init_hs} !== 0 || registered_word !== 16'h0000)
       $fatal(1, "ciclo %0d: actividad de vídeo antes del WAIT final y END", cycle);
   endtask
 
@@ -259,7 +275,13 @@ module mipi_tx_TB #(
   // un ↓ antes del ↑ en que el secuenciador lee INIT_DONE_TX.
   task automatic receive_lp_packet(input integer packet, inout integer addr, bytes_seen);
     reg [7:0] data;
+`ifdef PANEL_STARTUP
+    // Para el primer paquete, ya estamos después del ↓ de entrega.
+    if (packet != 1) sample_negedge();
+    else vid_rd_sample = VID_RD;
+`else
     sample_negedge();
+`endif
     while (packet == 1 && !READY) sample_negedge();
     check_lp_idle_lanes();
     expect_d0(2'b11);
@@ -316,11 +338,12 @@ module mipi_tx_TB #(
     ms = int'(reference_rom[addr][7:0]);
     cycles_per_ms = P;
 `ifdef FPGBC_WHITE
-    if (!final_packet && $test$plusargs("short_waits")) cycles_per_ms = 5;
+    if ((PANEL_DCS || !final_packet) && $test$plusargs("short_waits")) cycles_per_ms = 5;
 `endif
-    wait_cycles = ms * cycles_per_ms;
+    // WAIT 0 delimita el paquete; la carga aún ocupa un ciclo de control.
+    wait_cycles = (ms == 0) ? 1 : ms * cycles_per_ms;
     if (reference_rom[addr][10:8] !== ROM_WAIT ||
-        (final_packet ? (ms != 7) : (ms != 9 && ms != 65)))
+        (!PANEL_DCS && (final_packet ? (ms != 7) : (ms != 9 && ms != 65))))
       $fatal(1, "paquete %0d: esperaba WAIT válido en dir. %0d", packet, addr);
 
     @(posedge CLK_BYTE);
@@ -335,10 +358,15 @@ module mipi_tx_TB #(
     expect_wait_idle();
     for (integer t = 1; t <= wait_cycles; t = t + 1) begin
 `ifdef FPGBC_WHITE
-      // Atajo opt-in de simulación: solo acorta la fase de cada tick previo
-      // al WAIT final. La ROM, todos los relojes y los 7 ms finales se conservan.
+       // Atajo del banco: adelantar el tick sin cambiar su número ni la ROM.
       if (cycles_per_ms != P && t % cycles_per_ms == 0)
         $deposit(`TB_SEQ.d_count.PHASE, P - 1);
+      if (EARLY_VIDEO_CLK && final_packet && t == wait_cycles - P + 1) begin
+        early_clk_allowed = 1;
+        first_clock = 0;
+        last_clock = 0;
+        track_clock = 1;
+      end
 `endif
       sample_lp();
       expect_d0(2'b11);
@@ -362,6 +390,15 @@ module mipi_tx_TB #(
     @(posedge CLK_BYTE); #1;
     if ({INIT_REQ, INIT_DONE} !== {!final_packet, final_packet})
       $fatal(1, "paquete %0d: no se publicó el siguiente INIT_REQ o INIT_DONE tras WAIT", packet);
+`ifdef FPGBC_WHITE
+    if (early_clk_allowed) begin
+      if (first_clock - ack < (ms - 1) * 1_000_000.0 ||
+          first_clock - ack > (ms - 1) * 1_000_000.0 + 1000.0 ||
+          $realtime - last_clock > CLK_LOW + SETTLE)
+        $fatal(1, "CLK no arrancó en el último ms del WAIT final");
+      early_clk_allowed = 0;
+    end
+`endif
   endtask
 
   task automatic check_init(input string etapa);
@@ -369,7 +406,12 @@ module mipi_tx_TB #(
     addr = 0;
     bytes_seen = 0;
     long_waits = 0;
+`ifdef PANEL_STARTUP
+    // El ↓ de entrega acaba de publicar INIT_ENABLE; la admisión es en el siguiente ↑.
+    #1;
+`else
     @(posedge CLK_BYTE); #1;
+`endif
     expect_rom_entry(0);
     for (integer packet = 1; packet <= PACKETS; packet = packet + 1) begin
       receive_lp_packet(packet, addr, bytes_seen);
@@ -377,11 +419,11 @@ module mipi_tx_TB #(
       if (reference_rom[addr][7:0] == 8'd65) long_waits = long_waits + 1;
       addr = addr + 1;
     end
-    if (addr != ROM_WORDS - 1 || bytes_seen != DSI_BYTES || long_waits != 2)
+    if (addr != ROM_WORDS - 1 || bytes_seen != DSI_BYTES || long_waits != (PANEL_DCS ? 0 : 2))
       $fatal(1, "Totales LP incorrectos: %0d bytes, %0d WAIT largos, dir. final %0d",
              bytes_seen, long_waits, addr);
-    $display("PASS LP (%s, %0d ciclos/ms): 18 paquetes, 18 selectores 87, 204 bytes DSI, 18 WAIT y END",
-             etapa, P);
+    $display("PASS LP (%s): %0d paquetes y selectores 87, %0d bytes DSI, %0d WAIT y END",
+             etapa, PACKETS, bytes_seen, PACKETS);
   endtask
 
   // Referencia por píxel y componente, no por fase de palabra del RTL.

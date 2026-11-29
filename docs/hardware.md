@@ -1,14 +1,9 @@
 # Hardware y precauciones
 
-[Inicio](../README.md) · [Flujo de trabajo](flujo_de_trabajo.md) · [Arquitectura](arquitectura.md)
+[Inicio](../README.md)
 
-Este documento reúne los datos físicos y las precauciones. El procedimiento de
-síntesis y carga está en el manual de trabajo. La confirmación del pinout por el
-responsable no equivale a una validación eléctrica completa de D-PHY.
-
-La [revisión offline de E/S LP](revision_io_lp.md) contrasta los pads enrutados,
-los ajustes de corriente/slew y el comportamiento durante configuración.
-No hay mediciones nuevas ni autorización de carga.
+El pinout y las tensiones de banco están confirmados; los niveles D-PHY
+en el conector todavía no se han validado.
 
 ## Datos disponibles
 
@@ -26,9 +21,7 @@ EarthLCD asocia LCD-49754-001 con JDI LT031MDZ4000 (720 × 720).
 Es una referencia comercial, no identificación de todas las variantes ni
 justificación para adoptar sus temporizaciones de vídeo.
 
-La secuencia capturada no incluye DCS Software Reset; no se añadirá al
-reproducirla. Los seis conductores DSI no incluyen alimentación, tierra ni
-retroiluminación.
+Los seis conductores DSI no incluyen alimentación, tierra ni retroiluminación.
 
 ## Conexiones de referencia de placa
 
@@ -52,12 +45,7 @@ La integración anterior usaba openFPGALoader con un FT232RL y la asignación
 `TXD:CTS:RTS:RXD` indicada por el responsable. Esa asignación depende del
 programador y cableado; no confundirla con los pines UART 28/27. La UART de
 depuración se ha usado en `/dev/ttyACM2`, pero Linux puede asignar otro puerto.
-No hay todavía un procedimiento de carga para el nuevo top LP.
-
-El nuevo [target LP](../gateware/README.md) exporta los pads para revisión,
-sin programar la placa. Usa buffers LP y buffers HS permanentemente deshabilitados.
-Todavía hay que revisar también los pines no utilizados y los bancos conectados
-a la pantalla antes de cargar incluso una prueba interna.
+`make bitstream` hace la revisión digital y genera el archivo de forma offline.
 
 ## Mapa físico
 
@@ -109,16 +97,12 @@ conductores del panel.
   salidas sobre el panel.
 - Durante LPDT, el driver HS no debe conducir: se necesita controlar su
   habilitación real, no solo sus datos internos.
-- UG289-2.2.1E documenta buffers `TBUF`/`TLVDS_TBUF` con salida habilitada
-  por `OEN=0`. Alta impedancia requiere revisar también pulls, keeper y
-  terminaciones. Durante configuración existen pull-ups débiles fuera del
-  control del RTL. El adaptador Migen instancia esos buffers, con HS siempre
-  deshabilitado: LP usa TBUF/LVCMOS12 y las ramas HS IOBUF/LVCMOS25 con OEN=1.
-  No se instancia un transmisor diferencial HS; no se conducen 2,5 V sobre el
-  panel. Todos los pads DSI tienen PULL_MODE=NONE como configuración posterior
-  a configuración, sin validación eléctrica todavía.
-- En HS, las ramas GPIO pueden conducirse a cero para participar en la carga
-  resistiva de referencia. No asumir alta impedancia sin validar la solución.
+- En el target principal, `dphy_pads` usa `TBUF`/LVCMOS12 para LP y
+  `TLVDS_TBUF`/LVDS25 para HS, con `OEN=0` activo (UG289). En LP se
+  desconecta el diferencial; en HS las ramas LP van a cero por los 100 Ω,
+  como en TN100, figura 3. Las ramas LP forman parte de la red de polarización.
+  `PULL_MODE=NONE` rige tras configuración; los pulls de arranque quedan
+  fuera del control del RTL.
 - Las seis resistencias de rama **no son una terminación entre P y N**.
   No añadir, retirar ni cambiar resistencias o alimentaciones por analogía.
 - Una salida LVDS genérica no garantiza conformidad D-PHY. Antes de configurar
@@ -137,6 +121,7 @@ conductores del panel.
 - [Gowin UG229](https://cdn.gowinsemi.com.cn/UG229E.pdf): tablas 3-4 a 3-6, encapsulados y alimentaciones.
 - [Gowin DS226](https://cdn.gowinsemi.com.cn/DS226E.pdf): familia GW2AR.
 - [Gowin IPUG948](https://cdn.gowinsemi.com.cn/IPUG948E.pdf): sección 4.2, figura 4-3, topología TLVDS con ramas de 100 Ω.
+- [Gowin TN100](https://cdn.gowinsemi.com.cn/TN100.pdf): figura 3, conexión de un transmisor LP/HS con resistencias de 100 Ω.
 - [Gowin UG289](https://cdn.gowinsemi.com.cn/UG289E.pdf): GPIO, buffers, pulls y configuración. IPUG948-2.3E remite la red resistiva a TN100; la figura 4-3 citada corresponde a revisiones anteriores.
 - [Gowin: soluciones MIPI](https://www.gowinsemi.com/en/market/white_papers/44).
 

@@ -7,7 +7,8 @@ module init_sequencer_d_count #(
     input START_DELAY,
     input COUNT_DELAY,
 
-    output DONE_DELAY
+    output DONE_DELAY,
+    output LAST_MS_STARTED
 );
   localparam integer P = CLK_BYTE_HZ / 1000;
   localparam integer W = (P > 1) ? $clog2(P) : 1;
@@ -16,6 +17,9 @@ module init_sequencer_d_count #(
   reg [W-1:0] PHASE;
   reg [7:0] MS_LEFT;
   assign DONE_DELAY = (MS_LEFT == 8'd0);
+  assign LAST_MS_STARTED = !RST_ALL &&
+                           ((START_DELAY && DELAY_MS == 8'd1) ||
+                            (COUNT_DELAY && MS_LEFT == 8'd1 && PHASE == 0));
 
   // Habilitación para ↓, no un reloj. El ↓ de carga es el primero
   // de los P ciclos; para P=1 ya cuenta como un tick entero.

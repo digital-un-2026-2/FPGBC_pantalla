@@ -1,5 +1,7 @@
 // Board reset and backlight. The watchdog and the PHY own link isolation.
-module fpgbc_white_control (
+module fpgbc_white_control #(
+    parameter BL_FULL_ACTIVE_LOW = 1'b0
+) (
     input CLK_REF, CLK_BYTE, GLOBAL_RST_N, RST_BYTE, ISO, INIT_DONE,
     output RST_SUP, BL_EN, BL_PWM
 );
@@ -53,5 +55,7 @@ module fpgbc_white_control (
   end
 
   assign BL_EN = !CUT_BL && !RST_BL && EN;
-  assign BL_PWM = BL_EN && PWM;
+  // Candidato de brillo máximo: EN y la entrada de PWM activa en bajo
+  // responden al mismo permiso, incluso si se detienen ambos relojes.
+  assign BL_PWM = BL_FULL_ACTIVE_LOW ? !BL_EN : (BL_EN && PWM);
 endmodule

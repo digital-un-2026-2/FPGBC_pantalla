@@ -15,6 +15,8 @@ module rPLL #(
     parameter integer ODIV_SEL = 8,
     parameter CLKFB_SEL = "internal",
     parameter DYN_DA_EN = "false",
+    parameter PSDA_SEL = "0000",
+    parameter DUTYDA_SEL = "1000",
     parameter CLKOUT_BYPASS = "false",
     parameter CLKOUTD_BYPASS = "false",
     parameter CLKOUTD_SRC = "CLKOUT",
@@ -26,6 +28,8 @@ module rPLL #(
     output CLKOUT, CLKOUTD, CLKOUTP, CLKOUTD3, LOCK
 );
   localparam realtime HALF_HS_PS = 12500.0 * (IDIV_SEL + 1) / (FBDIV_SEL + 1);
+  localparam realtime SHIFT_RISE = HALF_HS_PS * 7.0 / 8.0;
+  localparam realtime SHIFT_FALL = HALF_HS_PS * (7.0 + 5.0 - 8.0) / 8.0;
   reg [2:0] REF_EDGES = 0;
   reg OSC_HS = 0, OSC_BYTE = 0;
   integer DIV_COUNT = 0;
@@ -73,6 +77,8 @@ module rPLL #(
   assign CLKOUT = RUNNING && OSC_HS;
   assign CLKOUTD = RUNNING && OSC_BYTE;
   assign LOCK = HOLD_LOCK_HIGH || (REF_EDGES == 4 && !DROP_LOCK);
-  assign CLKOUTP = 1'bx;
+  // Solo se modela el par PHASE/DUTY observado en el bitstream de referencia.
+  assign #(SHIFT_RISE, SHIFT_FALL) CLKOUTP =
+      (PSDA_SEL == "0111" && DUTYDA_SEL == "0101") ? CLKOUT : 1'bx;
   assign CLKOUTD3 = 1'bx;
 endmodule

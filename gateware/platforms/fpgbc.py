@@ -85,3 +85,10 @@ class Platform(GowinPlatform):
         if toolchain == "apicula":
             # synth_gowin usa gw1n por defecto; necesitamos las celdas GW2A.
             self.toolchain._synth_opts += " -family gw2a"
+
+    def add_panel_ctrl(self):
+        # IOL29B (BANK6): perfil de salida recuperado de original-a.bin.
+        self.add_extension([
+            ("panel_ctrl_out", 0, Pins("26"), IOStandard("LVCMOS33"),
+             Misc("DRIVE=8"), Misc("SLEW_RATE=SLOW"), Misc("PULL_MODE=UP")),
+        ])

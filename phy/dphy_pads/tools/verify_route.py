@@ -3,6 +3,7 @@
 import argparse
 from hashlib import sha256
 import inspect
+from itertools import product
 import json
 from pathlib import Path
 import re
@@ -42,11 +43,42 @@ def verify_isolated_clock_pad(pad, high):
             "DATA_ONLY: HS_CLK no es IOBUF con OEN=1 fijo")
 
 
-def verify_serial_route(cells, pair, site, fclk, byte, half):
-    if pair == "CLK":
+def iso_dominates_oen(oen, iso, luts, constants):
+    """Prueba el cono combinacional, aunque síntesis lo reparta entre LUT."""
+    leaves = set()
+
+    def expression(bit):
+        if bit in constants:
+            return lambda _: constants[bit]
+        if bit == iso or bit not in luts:
+            leaves.add(bit)
+            return lambda values: values[bit]
+        lut = luts[bit]
+        table = int(lut["parameters"]["INIT"], 2)
+        inputs = [(int(port[1:]), expression(signal[0]))
+                  for port, signal in lut["connections"].items() if port.startswith("I")]
+        return lambda values: (table >> sum(read(values) << idx for idx, read in inputs)) & 1
+
+    evaluate = expression(oen)
+    require(iso in leaves and len(leaves) <= 12, "Cono del OEN fuera del alcance de la auditoría")
+    other_inputs = sorted(leaves - {iso})
+    can_drive = False
+    for bits in product((0, 1), repeat=len(other_inputs)):
+        values = dict(zip(other_inputs, bits))
+        values[iso] = 1
+        if not evaluate(values):
+            return False
+        values[iso] = 0
+        can_drive |= not evaluate(values)
+    return can_drive
+
+
+def verify_serial_route(cells, pair, site, fclk, byte, half, *, clock_oser8=False):
+    if pair == "CLK" and not clock_oser8:
         name, pclk, primitive, outmode, sinks = "forwarded.serializer", half, "OSER4", "ODDRX2", ("CLK0",)
     else:
-        name, pclk, primitive, outmode, sinks = f"{pair.lower()}.serializer", byte, "OSER8", "ODDRX4", ("CLK0", "CLK1")
+        path = "stock_clock.forwarded" if pair == "CLK" else pair.lower()
+        name, pclk, primitive, outmode, sinks = f"{path}.serializer", byte, "OSER8", "ODDRX4", ("CLK0", "CLK1")
     serializer = cells[name]
     conn = serializer["connections"]
     require(serializer["type"] == primitive
@@ -68,9 +100,10 @@ def verify_serial_route(cells, pair, site, fclk, byte, half):
                 f"{pair}: falta IOLOGIC auxiliar del OSER8")
 
 
-def verify_route(top, db, variant):
-    require(variant in {"direct", "delay", "data-only"}, "Variante de PHY desconocida")
+def verify_route(top, db, variant, *, clock_taps=32):
+    require(variant in {"direct", "delay", "data-only", "oser8"}, "Variante de PHY desconocida")
     data_only = variant == "data-only"
+    clock_oser8 = variant == "oser8"
     cells, nets = top["cells"], top["netnames"]
     require(top["settings"]["packer.partno"] == DEVICE, "Dispositivo enrutado incorrecto")
     package, device, _ = db.packages[DEVICE]
@@ -78,13 +111,22 @@ def verify_route(top, db, variant):
     pads = {}
 
     fclk, byte = (nets[name] for name in ("CLK_HS", "CLK_BYTE"))
-    half = None if data_only else nets["forwarded.PCLK_110"]
-    pll = cells["clocks.pll"]["connections"]
+    half = None if data_only or clock_oser8 else nets["forwarded.PCLK_110"]
+    clk_fwd = nets["CLK_HS_FWD"] if clock_oser8 else fclk
+    pll_cell = cells["clocks.pll"]
+    pll = pll_cell["connections"]
     require(pll["CLKOUT"] == fclk["bits"] and pll["CLKOUTD"] == byte["bits"],
             "Fuentes de reloj incorrectas")
     if data_only:
         require(not any(c["type"] in {"OSER4", "CLKDIV", "IODELAY"} for c in cells.values()),
                 "DATA_ONLY conserva un generador de CLK externo")
+    elif clock_oser8:
+        require(pll["CLKOUTP"] == clk_fwd["bits"] != fclk["bits"]
+                and not any(c["type"] in {"OSER4", "CLKDIV", "IODELAY"} for c in cells.values()),
+                "CLK debe usar CLKOUTP en OSER8 y conservar CLKOUT para D0/D1")
+        require(pll_cell["parameters"]["PSDA_SEL"].strip() == "0111"
+                and pll_cell["parameters"]["DUTYDA_SEL"].strip() == "0101",
+                "CLKOUTP no conserva la fase y el ciclo útil del PLL de referencia")
     else:
         divider = cells["forwarded.divider"]
         require(divider["type"] == "CLKDIV" and divider["parameters"]["DIV_MODE"] == "2"
@@ -132,7 +174,8 @@ def verify_route(top, db, variant):
                         continue
                     require(int(params["IOLOGIC_IOB"], 2) == 1 and not conn["I"],
                             f"{port}: el diferencial no recibe la señal serial por IOLOGIC local")
-                    verify_serial_route(cells, pair, site, fclk, byte, half)
+                    verify_serial_route(cells, pair, site, clk_fwd if pair == "CLK" else fclk, byte, half,
+                                        clock_oser8=clock_oser8)
                 else:
                     require(pad["type"] == "TBUF" and io_attribute(pad, "DRIVE") == "8"
                             and io_attribute(pad, "SLEW_RATE") == "FAST",
@@ -147,6 +190,9 @@ def verify_route(top, db, variant):
                         f"{port}: el OEN dinámico no llega al pin físico")
 
     iso = nets["ISO"]["bits"]
+    luts = {c["connections"]["F"][0]: c for c in cells.values() if c["type"].startswith("LUT")}
+    constants = {"0": 0, "1": 1, nets["$PACKER_GND"]["bits"][0]: 0,
+                 nets["$PACKER_VCC"]["bits"][0]: 1}
     outputs = set()
     names = ("oen_lp_dat", "oen_lp_clk", "oen_hs_dat") if data_only else (
         "oen_lp_dat", "oen_lp_clk", "oen_hs_dat", "oen_hs_clk")
@@ -156,23 +202,16 @@ def verify_route(top, db, variant):
             require(oen == iso, "DATA_ONLY: LP_CLK no se aísla directamente con ISO")
             outputs.update(oen)
             continue
-        lut, = (c for c in cells.values() if c["type"].startswith("LUT")
-                and c["connections"].get("F") == oen)
-        index, = (int(port[1:]) for port, signal in lut["connections"].items()
-                  if port.startswith("I") and signal == iso)
-        table = int(lut["parameters"]["INIT"], 2)
-        entries = range(len(lut["parameters"]["INIT"]))
-        require(all((table >> i) & 1 for i in entries if i & (1 << index))
-                and not all((table >> i) & 1 for i in entries if not i & (1 << index)),
+        require(iso_dominates_oen(oen[0], iso[0], luts, constants),
                 f"{name}: ISO no domina el OEN activo en bajo")
         outputs.update(oen)
     require(len(outputs) == len(names), "Se fusionaron OEN de grupos distintos")
 
-    if not data_only:
+    if not data_only and not clock_oser8:
         forwarded = cells["forwarded.serializer"]
         require((forwarded["attributes"].get("IODELAY"),
                  int(forwarded["parameters"].get("C_STATIC_DLY", "0"), 2))
-                == (("OUT", 32) if variant == "delay" else (None, 0)),
+                == (("OUT", clock_taps) if variant == "delay" else (None, 0)),
                 "Configuración inesperada del IODELAY de CLK")
     return pads
 
@@ -207,7 +246,7 @@ def audit_fuses(path, pads, provenance, *, board_pads=None, output=None, data_on
     require(len(pads) == 12, "Auditoría incompleta: se requieren los doce pads del PHY")
     board_pads = board_pads or {}
     all_pads = {**pads, **board_pads}
-    expected_voltages = {0: "1.2", 1: "2.5", **({5: "3.3"} if board_pads else {})}
+    expected_voltages = {0: "1.2", 1: "2.5", **{bank: "3.3" for _, _, bank in board_pads.values()}}
     if output is not None:
         output = Path(output)
         require(not output.exists() and not output.with_suffix(".fs.review.json").exists(),
@@ -320,8 +359,10 @@ def audit_fuses(path, pads, provenance, *, board_pads=None, output=None, data_on
         # SIG corresponde al OEN dinámico de TBUF, no al dato de salida.
         expected = {"IO_TYPE": "LVCMOS33", "BANK_VCCIO": "3.3", "PULLMODE": "NONE",
                     "LVDS_OUT": "OFF", "OPENDRAIN": "OFF", "ODMUX_1": "1", "TO": "INV"}
+        if port == "panel_ctrl_out":
+            expected.update(PULLMODE="UP", DRIVE="8", SLEWRATE="SLOW")
         if not present or any(attrs.get(name) != value for name, value in expected.items()):
-            report["errors"].append(f"{port}: fusibles/atributos de backlight incorrectos")
+            report["errors"].append(f"{port}: fusibles/atributos del OBUF incorrectos")
     if output is not None:
         require(not report["errors"], "\n".join(report["errors"]))
         # Serializar exactamente el mapa observado, no una segunda ejecución

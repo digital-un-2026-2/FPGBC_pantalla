@@ -2,9 +2,11 @@
 // El controlador lógico del PR #12 se conserva para su banco de slots.
 module phy_ctrl_gowin #(
     parameter integer T_INIT = 11000,  // 200 us de LP11 conducido a 55 MHz.
-    parameter DATA_TIMING = 1'b0
+    parameter DATA_TIMING = 1'b0,
+    parameter KEEP_VIDEO_CLK = 1'b0,
+    parameter START_CLK_ONCE = 1'b0
 ) (
-    input CLK_BYTE, RST_BYTE, LOCK_RAW, HS_REQ, CLK_REQ,
+    input CLK_BYTE, RST_BYTE, LOCK_RAW, HS_REQ, CLK_REQ, PREPARE_CLK,
     output LOCK, READY, ISO,
     output reg [1:0] LP_DAT_MODE, LP_CLK_MODE, LP_CLK_PN,
     output reg HS_EN, CLK_EN, CLK_TOGGLE,
@@ -25,6 +27,7 @@ module phy_ctrl_gowin #(
   reg [4:0] CLK_AGE, DAT_AGE;
   reg HS_Q, CLK_Q, PROTOCOL_FAULT;
   reg DAT_LONG;
+  reg DAT_STARTED;
   wire [4:0] TRAIL_TICKS = (DATA_TIMING && DAT_LONG) ? 5'd28 : DATA_TRAIL;
   wire [4:0] RELEASE_LAST = DATA_TIMING ? (DAT_LONG ? 5'd16 : 5'd7) : 5'd3;
   localparam integer INIT_W = (T_INIT > 1) ? $clog2(T_INIT + 1) : 1;
@@ -44,9 +47,13 @@ module phy_ctrl_gowin #(
   );
 
   assign ISO = ISO_GUARD || PROTOCOL_FAULT;
+  // READY and CLK_REQ still handshake per burst. With START_CLK_ONCE,
+  // on later bursts CLK_REQ and the LP01 data symbol arrive together.
+  wire CLK_READY = (LP_CLK_MODE == SYMBOL &&
+                    (CLK_STATE == C_LP || (CLK_STATE == C_RELEASE && CLK_AGE == LP11_GUARD))) ||
+                   (KEEP_VIDEO_CLK && CLK_STATE == C_RUN);
   assign READY = !ISO && INIT_READY && !CLK_Q && !HS_Q && DAT_STATE == D_LP &&
-                 LP_CLK_MODE == SYMBOL && LP_DAT_MODE == SYMBOL &&
-                 (CLK_STATE == C_LP || (CLK_STATE == C_RELEASE && CLK_AGE == LP11_GUARD));
+                 LP_DAT_MODE == SYMBOL && CLK_READY;
 
   always @(posedge CLK_BYTE) begin
     if (RST_BYTE) PROTOCOL_FAULT <= 0;
@@ -59,13 +66,16 @@ module phy_ctrl_gowin #(
     if (RST_CTRL) begin
       CLK_STATE <= C_SAFE;
       DAT_STATE <= D_SAFE;
+      DAT_STARTED <= 1'b0;
     end else begin
       case (CLK_STATE)
         C_SAFE: if (!CLK_Q && !HS_Q) CLK_STATE <= C_LP;
-        C_LP: if (!DATA_TIMING && CLK_Q && !HS_Q) CLK_STATE <= C_ENTRY;
+        C_LP: if (!DATA_TIMING && !HS_Q && (CLK_Q || (KEEP_VIDEO_CLK && PREPARE_CLK)))
+          CLK_STATE <= C_ENTRY;
         C_ENTRY: if (CLK_AGE == CLK_START_DONE) CLK_STATE <= C_RUN;
-        // La reserva física no se libera por la caída de CLK_REQ en EOT.
-        C_RUN: if (DAT_STATE == D_RELEASE && DAT_AGE == 1) CLK_STATE <= C_POST;
+        // KEEP_VIDEO_CLK holds this state until reset or isolation.
+        C_RUN: if (!KEEP_VIDEO_CLK && DAT_STATE == D_RELEASE && DAT_AGE == 1)
+          CLK_STATE <= C_POST;
         C_POST: if (CLK_AGE == CLK_POST) CLK_STATE <= C_PARK;
         C_PARK: if (CLK_AGE == CLK_ZERO_AFTER_STOP) CLK_STATE <= C_RELEASE;
         C_RELEASE: if (CLK_AGE == LP11_GUARD) CLK_STATE <= C_LP;
@@ -74,7 +84,14 @@ module phy_ctrl_gowin #(
 
       case (DAT_STATE)
         D_SAFE: if (!CLK_Q && !HS_Q) DAT_STATE <= D_LP;
-        D_LP: if (CLK_STATE == C_LP && CLK_Q && !HS_Q) DAT_STATE <= D_ENTRY;
+        D_LP: if (CLK_Q && !HS_Q) begin
+          if (CLK_STATE == C_LP || (KEEP_VIDEO_CLK && CLK_STATE == C_RUN)) begin
+            // El TX conserva CLK_PRE para la primera ráfaga de datos aunque
+            // PREPARE_CLK ya haya activado el reloj durante la espera LP.
+            DAT_STATE <= START_CLK_ONCE && DAT_STARTED ? D_PREP : D_ENTRY;
+            DAT_STARTED <= 1'b1;
+          end
+        end
         D_ENTRY: if (DAT_AGE == DATA_LP01) DAT_STATE <= D_PREP;
         D_PREP: if (ADMIT_HS && HS_Q) DAT_STATE <= D_ZERO;
         D_ZERO: if (DAT_AGE == DATA_ZERO) DAT_STATE <= D_WORD;

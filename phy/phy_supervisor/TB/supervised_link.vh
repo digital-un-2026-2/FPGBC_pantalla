@@ -16,7 +16,7 @@
     if ({RST_BYTE, READY, all_pads} !== {2'b10, {12{1'bz}}})
       $fatal(1, "Corte incompleto: RST_BYTE=%b, READY=%b, pads=%b", RST_BYTE, READY, all_pads);
 `ifdef FPGBC_WHITE
-    if ({BL_EN, BL_PWM} !== 2'b00) $fatal(1, "Backlight activo durante aislamiento");
+    if ({BL_EN, BL_PWM} !== BACKLIGHT_OFF) $fatal(1, "Backlight activo durante aislamiento");
 `endif
   endtask
 

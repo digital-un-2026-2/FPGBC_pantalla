@@ -32,7 +32,7 @@ rom: $(ROM)
 
 $(ROM): $(HEX) $(GEN_ROM) Makefile
 	mkdir -p "$(BUILD_DIR)"
-	$(PYTHON) $(GEN_ROM) $(HEX) "$@"
+	$(PYTHON) $(GEN_ROM) "$@" --capture $(HEX)
 
 $(BUILD_DIR)/$(TB_TOP)_p%.out: $(TB) $(RTL) $(ROM) Makefile
 	$(IVERILOG) -g2012 -Wall -Wno-timescale -I"$(BUILD_DIR)" -s $(TB_TOP) \

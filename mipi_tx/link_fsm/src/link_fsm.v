@@ -7,8 +7,10 @@ module link_fsm #(
     parameter integer T_TRAIL = 1,
     parameter integer C_LINE = 1091,
     parameter integer T_CLK_START = 0,
-    parameter FRAME_MODE = 1'b0,
-    parameter DATA_TIMING = 1'b0
+    parameter integer FRAME_MODE = 0,
+    parameter DATA_TIMING = 1'b0,
+    parameter START_CLK_ONCE = 1'b0,
+    parameter integer V_FRONT_PORCH = 22
 ) (
     input CLK_BYTE,
     input RST_BYTE,  // Síncrono activo en 1: cubrir un ↑ y el ↓ siguiente.
@@ -41,12 +43,16 @@ module link_fsm #(
   localparam integer RGB_TRAIL = DATA_TIMING ? 28 : T_TRAIL;
   localparam integer N_EOT = N_DRAIN + RGB_TRAIL;
   localparam integer N_EOT_SYNC = N_DRAIN + T_TRAIL;
-  localparam integer SOT_DATA_DRAIN = 1 + 1083 + (FRAME_MODE ? 8 : 0) + N_DRAIN;
+  localparam integer ACTIVE_WORDS = 1083 + ((FRAME_MODE == 2) ? 39 + 2 : (FRAME_MODE ? 8 : 0));
+  localparam integer BLANK_WORDS = (FRAME_MODE == 2) ? 6 : 2;
+  localparam integer SOT_DATA_DRAIN = 1 + ACTIVE_WORDS + N_DRAIN;
+  // La preparación inicial queda fuera del periodo LP01→LP01 si CLK sigue activo.
+  localparam integer LINE_CLK_PRE = START_CLK_ONCE ? 0 : T_CLK_START;
   // La suma ancha permite detectar un presupuesto inviable antes de recortar.
   localparam [34:0] C_ACTIVE = {3'b0, T_LPX} + {3'b0, T_PREP} + {3'b0, T_ZERO}
-                            + {3'b0, SOT_DATA_DRAIN} + {3'b0, RGB_TRAIL} + {3'b0, T_CLK_START};
+                            + {3'b0, SOT_DATA_DRAIN} + {3'b0, RGB_TRAIL} + {3'b0, LINE_CLK_PRE};
   localparam integer T_GAP = C_LINE - C_ACTIVE[31:0] - 1;  // Un ciclo para LINE_WAIT.
-  localparam integer T_GAP_SYNC = T_GAP + (FRAME_MODE ? 1089 : 0)
+  localparam integer T_GAP_SYNC = T_GAP + (FRAME_MODE ? ACTIVE_WORDS - BLANK_WORDS : 0)
                                + (DATA_TIMING ? RGB_TRAIL - T_TRAIL : 0);
 
   function integer max_ticks(input integer a, b);
@@ -59,6 +65,7 @@ module link_fsm #(
 
   wire PHY_AVAILABLE = READY && LOCK;
   reg [3:0] STATE;
+  reg VIDEO_STARTED;
   reg ENTER_T;
   reg LOAD_T, CNT_EN;
   reg [W-1:0] N;
@@ -67,8 +74,8 @@ module link_fsm #(
   generate
     if (FRAME_MODE) begin : frame
       wire BURST_START = !RST_BYTE && ENTER_T &&
-                        ((STATE == CLK_PRE) || (T_CLK_START == 0 && STATE == LP01));
-      frame_timing timing (
+                        (START_CLK_ONCE || T_CLK_START == 0 ? STATE == LP01 : STATE == CLK_PRE);
+      frame_timing #(.PANEL_MODE(FRAME_MODE == 2), .V_FRONT_PORCH(V_FRONT_PORCH)) timing (
           .CLK_BYTE(CLK_BYTE), .RST_BYTE(RST_BYTE), .BURST_START(BURST_START),
           .BURST_KIND(BURST_KIND)
       );
@@ -90,13 +97,16 @@ module link_fsm #(
   // TIMER_DONE se lee después de ese ↓, incluso si la fase dura un ciclo.
   always @(posedge CLK_BYTE) begin
     ENTER_T <= 1'b0;
-    if (RST_BYTE) STATE <= LINE_WAIT;
+    if (RST_BYTE) begin
+      STATE <= LINE_WAIT;
+      VIDEO_STARTED <= 1'b0;
+    end
     else begin
       case (STATE)
         LINE_WAIT: if (PHY_AVAILABLE) begin
           if (INIT_REQ) STATE <= LP_BEGIN;
           else if (VID_REQ && VID_LINE_RDY) begin
-            STATE <= (T_CLK_START == 0) ? LP01 : CLK_PRE;
+            STATE <= (T_CLK_START == 0 || (START_CLK_ONCE && VIDEO_STARTED)) ? LP01 : CLK_PRE;
             ENTER_T <= 1'b1;
           end
         end
@@ -105,6 +115,7 @@ module link_fsm #(
         LP_ACK: STATE <= LINE_WAIT;
         CLK_PRE: if (TIMER_DONE) begin
           STATE <= LP01;
+          VIDEO_STARTED <= 1'b1;
           ENTER_T <= 1'b1;
         end
         LP01: if (TIMER_DONE) begin
@@ -204,6 +215,8 @@ module link_fsm #(
                        T_PREP != 3 || T_ZERO != 7 || T_TRAIL != 4 || C_LINE != 1166))
       $fatal(1, "DATA_TIMING requiere el perfil aprobado de 1166 ciclos");
     if (T_CLK_START < 0) $fatal(1, "T_CLK_START debe ser >= 0");
+    if (START_CLK_ONCE && (DATA_TIMING || T_CLK_START == 0))
+      $fatal(1, "START_CLK_ONCE requiere una preparación inicial del reloj");
     if (T_LPX < 1 || T_PREP < 1 || T_ZERO < 1 || T_TRAIL < 1)
       $fatal(1, "T_LPX, T_PREP, T_ZERO y T_TRAIL deben ser >= 1");
     if (C_LINE < 1 || {3'b0, C_LINE} < C_ACTIVE + 35'd2)

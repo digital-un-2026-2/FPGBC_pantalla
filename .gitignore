@@ -5,11 +5,9 @@
 /book_oct27_2026.pdf
 
 # Archivos de trabajo locales, no destinados a GitHub.
-/AGENTS.md
-/docs/reglas_diseno_rtl.md
 /ejemplo.drawio
 
-# Capturas locales del analizador; los bytes de inicialización están en la ROM.
+# Capturas locales del analizador.
 *.kvdat
 
 # Entorno local de Pixi (el manifiesto y el lock sí se versionan).

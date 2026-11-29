@@ -4,7 +4,7 @@
 // WORD solo se transfiere cuando PHY_IF lo selecciona; no hay VALID ni pausa.
 // PK_DONE se decodifica después del negedge de W1082; LINK_FSM lo lee en posedge.
 module hs_packer #(
-    parameter FRAME_MODE = 1'b0
+    parameter integer FRAME_MODE = 0
 ) (
     input CLK_BYTE,
     input RST_BYTE,  // Síncrono activo en 1, compartido con los módulos vecinos.
@@ -17,6 +17,8 @@ module hs_packer #(
     output [15:0] WORD
 );
   localparam [10:0] CNT_DONE = 11'd1083;
+  localparam PANEL_MODE = FRAME_MODE == 2;
+  localparam [5:0] RGB_PREFIX = PANEL_MODE ? 6'd39 : 6'd8;
 
   wire [10:0] CNT;
   wire CNT_EN;
@@ -25,19 +27,37 @@ module hs_packer #(
   wire [15:0] CRC_WORD;
   wire CRC_CLR;
   wire RGB_RD, RGB_DONE;
-  wire [3:0] PREFIX_IDX;
+  wire [5:0] PREFIX_IDX;
   wire RGB_BURST = BURST_KIND == 2'b10;
-  wire RGB_START = FRAME_MODE ? (RGB_BURST && PREFIX_IDX == 4'd8) : PK_START;
+  wire RGB_START = FRAME_MODE ? (RGB_BURST && PREFIX_IDX == RGB_PREFIX) : PK_START;
+  wire EOTP, EOTP_SECOND, EOTP_DONE;
 
   // El camino RGB de 1083 palabras no cambia. El prefijo se consume antes
   // de su START; los paquetes cortos nunca arrancan ese camino.
-  hs_packer_word_cnt #(.W(4), .CNT_DONE(4'd9)) prefix_count (
+  hs_packer_word_cnt #(.W(6), .CNT_DONE(RGB_PREFIX + 6'd1)) prefix_count (
       .CLK_BYTE(CLK_BYTE), .RST_BYTE(RST_BYTE || (FRAME_MODE && PK_DONE)),
-      .CNT_EN(FRAME_MODE && (PK_START || (PREFIX_IDX != 0 && PREFIX_IDX < 9))),
+      .CNT_EN(FRAME_MODE && (PK_START || (PREFIX_IDX != 0 && PREFIX_IDX <= RGB_PREFIX))),
       .CNT(PREFIX_IDX)
   );
-  assign VID_RD = RGB_RD && (!FRAME_MODE || (RGB_BURST && PREFIX_IDX >= 8));
-  assign PK_DONE = FRAME_MODE && !RGB_BURST ? (PREFIX_IDX == 2) : RGB_DONE;
+  assign VID_RD = RGB_RD && (!FRAME_MODE || (RGB_BURST && PREFIX_IDX >= RGB_PREFIX));
+  assign PK_DONE = FRAME_MODE && !RGB_BURST ? (PREFIX_IDX == (PANEL_MODE ? 6'd6 : 6'd2)) :
+                   PANEL_MODE ? EOTP_DONE : RGB_DONE;
+
+  // El CRC RGB ya se registró cuando RGB_DONE sube; publicar EoTp a continuación.
+  generate
+    if (PANEL_MODE) begin : panel_eotp
+      reg [1:0] index;
+      always @(negedge CLK_BYTE) begin
+        if (RST_BYTE || EOTP_DONE) index <= 0;
+        else if (RGB_DONE || index == 1) index <= index + 1'b1;
+      end
+      assign EOTP = RGB_BURST && (RGB_DONE || index == 1);
+      assign EOTP_SECOND = index == 1;
+      assign EOTP_DONE = index == 2;
+    end else begin : no_eotp
+      assign {EOTP, EOTP_SECOND, EOTP_DONE} = 3'b000;
+    end
+  endgenerate
 
   hs_packer_word_cnt #(.CNT_DONE(CNT_DONE)) word_cnt (
       .CLK_BYTE(CLK_BYTE),
@@ -73,6 +93,7 @@ module hs_packer #(
       .HDR_WORD(HDR_WORD),
       .VID_WORD(VID_WORD),
       .CRC_WORD(CRC_WORD), .PREFIX_IDX(PREFIX_IDX), .BURST_KIND(BURST_KIND),
+      .EOTP(EOTP), .EOTP_SECOND(EOTP_SECOND),
       .WORD(WORD)
   );
 endmodule

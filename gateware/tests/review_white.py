@@ -9,7 +9,7 @@ from gateware.tests.review_io import BACKLIGHT_PINS, DEVICE, expected_bel, io_at
 from phy.dphy_pads.tools.verify_route import audit_fuses, require, route_pips, verify_route
 
 
-def verify_board_pins(top, db):
+def verify_board_pins(top, db, *, panel_ctrl_pad=False):
     package, device, _ = db.packages[DEVICE]
     pins = db.pinout[device][package]
     expected = (
@@ -18,6 +18,16 @@ def verify_board_pins(top, db):
         ("backlight_en", BACKLIGHT_PINS["backlight_en"][0], "en_buf", "OBUF", "O", "LVCMOS33", "NONE"),
         ("backlight_pwm", BACKLIGHT_PINS["backlight_pwm"][0], "pwm_buf", "OBUF", "O", "LVCMOS33", "NONE"),
     )
+    require(("panel_ctrl_out" in top["ports"]) == panel_ctrl_pad,
+            "La presencia del pin 26 no coincide con la variante")
+    if panel_ctrl_pad:
+        expected += (("panel_ctrl_out", 26, "panel_ctrl_buf", "OBUF", "O", "LVCMOS33", "UP"),)
+        ctrl = top["cells"]["panel_ctrl_buf"]
+        require(io_attribute(ctrl, "DRIVE") == "8" and io_attribute(ctrl, "SLEW_RATE") == "SLOW",
+                "Pin 26: DRIVE o slew distintos del perfil original")
+        require(any(top["netnames"].get(name, {}).get("bits") == ctrl["connections"]["I"]
+                    for name in ("panel_ctrl", "startup.PANEL_CTRL")),
+                "El pin 26 no está conectado a PANEL_STARTUP.PANEL_CTRL")
     board_pads = {}
     for port, number, name, primitive, terminal, standard, pull in expected:
         cell = top["cells"][name]
@@ -27,15 +37,16 @@ def verify_board_pins(top, db):
                 and io_attribute(cell, "IO_TYPE") == standard
                 and io_attribute(cell, "PULL_MODE") == pull,
                  f"{port}: pin, buffer o atributos incorrectos")
-        if port.startswith("backlight_"):
+        if port.startswith("backlight_") or port == "panel_ctrl_out":
             pin_name = pins[str(number)][0]
             _, row, col, polarity = expected_bel(db, pin_name)
-            require(db.pin_bank[pin_name] == 5, f"{port}: no pertenece a BANK5")
-            board_pads[row, col, f"IOB{polarity}"] = (port, number, 5)
+            bank = 6 if port == "panel_ctrl_out" else 5
+            require(db.pin_bank[pin_name] == bank, f"{port}: no pertenece a BANK{bank}")
+            board_pads[row, col, f"IOB{polarity}"] = (port, number, bank)
     return board_pads
 
 
-def verify_board_clocks(top, *, data_only=False):
+def verify_board_clocks(top, *, data_only=False, clock_oser8=False):
     cells, nets = top["cells"], top["netnames"]
     pll = cells["link.clocks.pll"]["connections"]
     require(pll["CLKIN"] == cells["clk40_buf"]["connections"]["O"] == nets["ref_clk"]["bits"],
@@ -64,7 +75,7 @@ def verify_board_clocks(top, *, data_only=False):
             "CLK_WD no entra en la red global por OSC y BUFG")
 
     clocks = ["ref_clk", "clk_byte", "supervisor.CLK_WD"]
-    if not data_only:
+    if not data_only and not clock_oser8:
         clocks.extend(("link.CLK_HS", "link.forwarded.PCLK_110"))
     # DATA_ONLY no tiene registros de fabric en CLK_HS: solo OSER8.
     # verify_serial_route comprueba ese camino dedicado HCLK por carril.
@@ -87,14 +98,16 @@ def verify_board_clocks(top, *, data_only=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
-    parser.add_argument("variant", choices=("direct", "delay", "data-only"))
+    parser.add_argument("variant", choices=("direct", "delay", "data-only", "oser8"))
+    parser.add_argument("--clock-taps", type=int, default=32)
+    parser.add_argument("--panel-ctrl-pad", action="store_true", help="Exigir y auditar el pin 26")
     parser.add_argument("--output", type=Path, help="Escribir .fs nuevo tras auditar y verificar lectura")
     args = parser.parse_args()
     routed = args.build / "fpgbc_white_routed.json"
     top = json.loads(routed.read_text())["modules"]["top"]
     db, _, provenance = load_reference()
-    board_pads = verify_board_pins(top, db)
-    verify_board_clocks(top, data_only=args.variant == "data-only")
+    board_pads = verify_board_pins(top, db, panel_ctrl_pad=args.panel_ctrl_pad)
+    verify_board_clocks(top, data_only=args.variant == "data-only", clock_oser8=args.variant == "oser8")
 
     # nextpnr conserva un solo nombre para cada red. Presentar las señales
     # de frontera del TOP con los nombres que usa la auditoría DPHY_PADS.
@@ -105,7 +118,11 @@ def main():
     }
     for expected, actual in (("CLK_BYTE", "clk_byte"), ("ISO", "iso")):
         phy_view["netnames"][expected] = top["netnames"][actual]
-    pads = verify_route(phy_view, db, args.variant)
+    pads = verify_route(phy_view, db, args.variant, clock_taps=args.clock_taps)
+    if args.variant == "delay":
+        provenance["clock_delay_taps"] = args.clock_taps
+    if args.variant == "oser8":
+        provenance["forwarded_clock_primitive"] = "OSER8"
     print("PASS TOP: pines, relojes dedicados, serializadores locales y OEN dominados por ISO")
 
     report = audit_fuses(routed, pads, provenance, board_pads=board_pads, output=args.output,
