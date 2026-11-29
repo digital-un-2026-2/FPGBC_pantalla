@@ -253,23 +253,17 @@ module mipi_tx_TB #(
   endtask
 
   // Referencia por píxel y componente, no por fase de palabra del RTL.
-  function automatic [7:0] rgb_byte(input integer index);
-    reg [23:0] rgb;
-    case (index / (90 * 3))
-      0: rgb = 24'hf0e0d0;
-      1: rgb = 24'hf0e030;
-      2: rgb = 24'h10e0d0;
-      3: rgb = 24'h10e030;
-      4: rgb = 24'hf020d0;
-      5: rgb = 24'hf02030;
-      6: rgb = 24'h1020d0;
-      7: rgb = 24'h102030;
-      default: rgb = 24'hxxxxxx;
-    endcase
+  function automatic [7:0] rgb_byte(input integer index, physical_y);
+    integer x, y, red5, green6, blue5;
+    x = (index / 3) / 2;
+    y = physical_y / 2;
+    red5 = x % 32;
+    green6 = y % 64;
+    blue5 = (x / 16) ^ (y / 16);
     case (index % 3)
-      0: rgb_byte = rgb[23:16];
-      1: rgb_byte = rgb[15:8];
-      default: rgb_byte = rgb[7:0];
+      0: rgb_byte = 8'(red5 * 8 + red5 / 4);
+      1: rgb_byte = 8'(green6 * 4 + green6 / 16);
+      default: rgb_byte = 8'(blue5 * 8 + blue5 / 4);
     endcase
   endfunction
 

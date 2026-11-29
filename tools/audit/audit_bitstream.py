@@ -89,6 +89,22 @@ def verify_board_clocks(top):
                     f"{clock}: {name} sin conexión de reloj global")
 
 
+def verify_line_ram(top):
+    cells = top["cells"]
+    ram_name = "video.lines.PIXELS.0.0"
+    ram = cells[ram_name]
+    byte_clock = top["netnames"]["clk_byte"]["bits"]
+    require(ram["type"] in {"DP", "SDP"}
+            and ram["connections"]["CLKA"] == ram["connections"]["CLKB"] == byte_clock,
+            "El búfer de PPU debe usar una BSRAM en el reloj de byte")
+    # Yosys materializa ceros para la RAM sin init del RTL. Sólo el búfer
+    # puede traer esos parámetros y el diseño escribe antes de leer.
+    for name, cell in cells.items():
+        init = [bits for key, bits in cell["parameters"].items() if key.startswith("INIT_RAM_")]
+        require(not init or (name == ram_name and all(set(bits) == {"0"} for bits in init)),
+                f"{name}: BSRAM con datos iniciales fuera del búfer de PPU")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
@@ -99,6 +115,7 @@ def main():
     db, _, provenance = load_reference()
     board_pads = verify_board_pins(top, db)
     verify_board_clocks(top)
+    verify_line_ram(top)
 
     # nextpnr conserva un solo nombre para cada red. Presentar las señales
     # de frontera del TOP con los nombres que usa la auditoría DPHY_PADS.
@@ -113,7 +130,8 @@ def main():
     provenance["clock_delay_taps"] = 32
     print("PASS TOP: pines, relojes dedicados, serializadores locales y OEN dominados por ISO")
 
-    report = audit_fuses(routed, pads, provenance, board_pads=board_pads, output=args.output)
+    report = audit_fuses(routed, pads, provenance, board_pads=board_pads, output=args.output,
+                         omit_line_ram_init=True)
     output = args.build / "fuse_review.json"
     output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
     require(not report["errors"], "\n".join(report["errors"]))

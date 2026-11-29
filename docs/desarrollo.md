@@ -15,8 +15,8 @@
   la longitud de la imagen. Si cambias de panel, revisa también esos
   límites, el contador de dirección y la referencia de los bancos; conserva
   coherentes los bytes, las pausas y los checksums.
-- Imagen: cambia [`color_bars`](../rtl/video_source/color_bars.v) para
-  ajustar la paleta o el patrón. Un cambio de formato o resolución
+- Imagen: cambia [`ppu_test_producer`](../rtl/video_source/ppu_test_producer.v)
+  para ajustar el patrón. Un cambio de formato o resolución de salida
   afecta también el contador de lectura, las cabeceras del packer,
   el encuadre y el presupuesto de línea en `link_fsm`.
 - PHY: conserva la secuencia de aislamiento, polarización y habilitación
@@ -38,8 +38,9 @@ y `panel_startup` prueba sus esperas a escala real con dos fases de
 referencia. `sim/models/` contiene modelos de primitivas Gowin;
 `sim/checks/` contiene las comprobaciones del enlace integrado.
 
-`make test` ejecuta 16 bancos Verilog (más una segunda ejecución de
-`panel_startup`) y 27 pruebas Python. El banco integrado
+`make test` incluye el banco dirigido `ppu_video_source`, que verifica
+los plazos de entrega y las esperas con el transmisor lógico.
+El banco integrado
 [`mipi_tx`](../sim/integration/mipi_tx/mipi_tx_TB.v) reconstruye tráfico
 en los pads modelados, acorta las esperas largas de prearranque y de
 inicialización, y comprueba backlight, aislamiento y rearme tras pérdidas

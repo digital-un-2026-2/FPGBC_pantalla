@@ -39,6 +39,8 @@ class FPGBCTarget(Module):
             Signal(name=name) for name in ("vid_req", "vid_line_rdy", "vid_rd")
         )
         vid_word = Signal(16, name="vid_word")
+        pix_valid, pix_ready = (Signal(name=name) for name in ("pix_valid", "pix_ready"))
+        pix_rgb565 = Signal(16, name="pix_rgb565")
         ready, lock, hs_req, clk_req = (
             Signal(name=name) for name in ("ready", "lock", "hs_req", "clk_req")
         )
@@ -84,7 +86,10 @@ class FPGBCTarget(Module):
                      o_INIT_REQ=seq_req, i_INIT_READY=init_ready, i_INIT_NEXT=init_next,
                      o_INIT_LAST=init_last, o_INIT_BYTE=init_byte, i_INIT_DONE_TX=init_done_tx,
                      o_INIT_DONE=init_done, o_PREPARE_CLK=prepare_clk),
-            Instance("video_source", name="video", **byte_domain, i_INIT_DONE=init_done, i_VID_RD=vid_rd,
+            Instance("ppu_test_producer", name="producer", **byte_domain, i_PIX_READY=pix_ready,
+                     o_PIX_VALID=pix_valid, o_PIX_RGB565=pix_rgb565),
+            Instance("ppu_video_source", name="video", **byte_domain, i_INIT_DONE=init_done, i_VID_RD=vid_rd,
+                     i_PIX_VALID=pix_valid, i_PIX_RGB565=pix_rgb565, o_PIX_READY=pix_ready,
                      o_VID_REQ=vid_req, o_VID_LINE_RDY=vid_line_rdy, o_VID_WORD=vid_word),
             Instance("mipi_tx", name="tx", **byte_domain,
                      i_INIT_REQ=init_req, o_INIT_READY=tx_ready, o_INIT_DONE_TX=init_done_tx,
