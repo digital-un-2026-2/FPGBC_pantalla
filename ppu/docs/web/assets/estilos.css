@@ -1,0 +1,18 @@
+/* Estilos compartidos por todas las páginas de la referencia. */
+html { scroll-padding-top: 80px; }
+body { margin: 0; }
+a { color: #1E40AF; }
+a:hover { color: #172B6E; }
+code { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; }
+
+/* Header fijo; panel de temas y outline fijos cuando hay espacio para las tres columnas. */
+.dc-topbar { position: sticky; top: 0; z-index: 20; }
+@media (min-width: 1000px) {
+  .dc-side { position: sticky; top: 96px; max-height: calc(100vh - 128px); overflow-y: auto; }
+  .dc-outline { position: sticky; top: 112px; max-height: calc(100vh - 160px); overflow-y: auto; }
+}
+
+/* Animación de scroll del ejemplo de bg_load_map. */
+@keyframes dcScroll { from { transform: translateX(0); } to { transform: translateX(-112px); } }
+.dc-scroll { animation: dcScroll 3s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .dc-scroll { animation: none; } }

@@ -301,7 +301,37 @@ Puntos abiertos que pueden agregar o cambiar funciones; conviene cerrarlos antes
 - [x] **Lectura de píxeles desde la CPU** (`unal_``gfx_image_read`), por ejemplo para colisiones por píxel o capturas. Respuesta: No
 - [x] **Escritura de píxeles desde la CPU** a una imagen, sin pasar por la ROM, para datos generados en tiempo de ejecución. Respuesta: Si, para generar imagenes en ejecución y/o modificar las cargadas desde la ROM
 - [x] **Aviso de vsync**: ¿basta con `unal_``gfx_wait_vsync` o se necesita un callback? Respuesta: Considerar unicamente wait\_vsync
-- [ ] **Formato de la ROM de recursos** y herramienta de assets: cómo se empaquetan imágenes, tiles, paletas y mapas, y cómo se genera el encabezado con sus direcciones. Respuesta: Se debe hablar con el equipo de juegos, ya estaban usando una aproximación
+- [ ] **Formato de la ROM de recursos** y herramienta de assets: cómo se empaquetan imágenes, tiles, paletas y mapas, y cómo se genera el encabezado con sus direcciones. Respuesta: Se debe hablar con el equipo de juegos, ya estaban usando una aproximación. Nota: De este formato pueden depender muchas cosas, desde el lado de pantalla se considera el ejemplo de las hojas de sprites, considerando un sprite de 2 estados y una imagen de 8x16, si la imagen se guarda de manera que en la primera fila hay contenido del primer y segundo estado, es diferente a si en las primeras 8 filas se guarda el primer estado y en las siguientes el siguiente estado, el concepto de filas aqui se refiere a memoria continua, una fila de 16 pixeles, un bloque de 16*2B, podria contener información de ambos estados o de solo 1. Desde el lado de software no hay cambios en el comportamiento, pero en el hardware si.
+- [x] **Distribución de las hojas de sprites en memoria**: cómo se acomodan los estados de un sprite dentro de la imagen (lado a lado o apilados) y qué alineación se exige. Respuesta: En hardware se consideran imágenes con los estados apilados verticalmente y de tamaño par. Se indicará al equipo de software para que la herramienta de assets genere las hojas así. Ver sección 11.
 - [ ] **Asignador de la memoria de video**: qué hacer con la fragmentación al cargar y liberar imágenes de distinto tamaño. Respuesta: Pendiente importante
 - [x] **Formato de las entradas de hardware** (sprites, mapas, tileset): el de la sección 3 es una propuesta. Respuesta: Se acepta usar el propuesto
 - [ ] **Presupuesto del blitter por frame**: cómo lo reporta el backend de PC para que el juego no exceda lo que el hardware alcanza a dibujar. Respuesta: Pendiente importante
+
+## 11. Discusión
+
+Explicaciones técnicas detrás de algunas decisiones. No cambian la API; fijan restricciones para el hardware y para la herramienta de assets.
+
+### Hojas de sprites: distribución en memoria y stride
+
+**El orden en memoria es siempre el mismo.** Una imagen se guarda por filas: la fila 0 completa, luego la fila 1, y así sucesivamente. Una "fila" es un tramo continuo de stride × 2 B. Lo que cambia según cómo se arme una hoja de sprites no es ese orden, sino qué imagen se guarda.
+
+Ejemplo: un sprite de 8×8 con 2 estados se puede guardar de dos formas.
+
+```text
+Lado a lado: imagen 16×8, stride 16      Apilados: imagen 8×16, stride 8
+fila 0: [e0 e0 e0 e0 | e1 e1 e1 e1]      filas 0–7:  estado 0 → 128 B seguidos
+fila 1: [e0 ...      | e1 ...     ]      filas 8–15: estado 1 → 128 B seguidos
+estado 0 = 8 tramos de 16 B              estado 0 = 1 bloque de 128 B
+separados 32 B
+```
+
+**Para el software no cambia nada.** Solo cambia el rectángulo que se pasa a `unal_gfx_sprite_set_src` o a `unal_gfx_image_load_region`: el estado 1 es `{8, 0, 8, 8}` en la hoja lado a lado y `{0, 8, 8, 8}` en la apilada.
+
+**Para el hardware sí cambia:**
+
+- **El stride se necesita de todos modos.** La dirección de la fila *y* de una región es palabra 1 + 2 × *y* × stride. La entrada de sprite ya lo lleva en la palabra 3. La distribución no cambia la lógica, pero sí el rendimiento.
+- **Ráfagas en la PSRAM.** Con estados apilados, un cuadro completo es un bloque continuo que se puede leer en una sola ráfaga larga. Lado a lado, son *h* ráfagas cortas con un salto entre cada una, y con un bus de 16 bits la latencia de cada comando pesa mucho.
+- **DMA de `unal_gfx_image_load_region`.** Reemplazar un cuadro de una hoja apilada (región del ancho completo de la imagen) es una sola copia continua. En una hoja lado a lado son *h* copias con salto: la DMA necesitaría un modo 2D o la HAL tendría que partirla en *h* transferencias.
+- **Alineación a 4 B.** Un píxel ocupa 2 B y la memoria está alineada a 4 B. Con un ancho (stride) o una *x* de región impares, el inicio de algunas filas cae a mitad de palabra.
+
+**Decisión.** En hardware se consideran imágenes con los estados apilados verticalmente y de tamaño par. Con ancho par, el stride es par y el inicio de cada fila queda alineado a 4 B. Se indicará al equipo de software para que la herramienta de assets genere las hojas de sprites de esta forma.
