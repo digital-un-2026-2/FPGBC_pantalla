@@ -1,129 +1,73 @@
-# Hardware y precauciones
+# Hardware y conexiones eléctricas
 
-[Inicio](../README.md)
+[Inicio](../README.md) · [Arquitectura](arquitectura.md)
 
-El pinout y las tensiones de banco están confirmados; los niveles D-PHY
-en el conector todavía no se han validado.
+La placa FunnyPlaying FPGBC usa la Gowin GW2AR-LV18EQ144PC8/I7,
+encapsulado EQ144P, y un LCD de 720 × 720 identificado como familia
+LCD-49754. El modelo exacto y el controlador del panel siguen sin confirmar.
 
-## Datos disponibles
+## Pinout
 
-| Elemento | Estado |
-|---|---|
-| Placa | FunnyPlaying FPGBC; revisión pendiente |
-| FPGA | Gowin GW2AR-LV18EQ144PC8/I7, referencia confirmada por el responsable |
-| Pantalla | LCD-49754 según el usuario; sufijo completo pendiente |
-| Enlace | Un par CLK y dos pares de datos: D0 y D1 |
-| Reloj de control | 40 MHz, periodo 25 ns; no es el reloj HS |
-| RESET físico del panel | No accesible, confirmado por el usuario |
-| Alimentación del panel | Secuencia resuelta y estable, según el usuario |
+Los números son pines de la FPGA. La
+[plataforma LiteX](../gateware/platforms/fpgbc.py) declara los estándares
+de E/S; las tensiones medidas se indican por separado.
 
-EarthLCD asocia LCD-49754-001 con JDI LT031MDZ4000 (720 × 720).
-Es una referencia comercial, no identificación de todas las variantes ni
-justificación para adoptar sus temporizaciones de vídeo.
+| Par | LP P/N | HS P/N |
+|---|---|---|
+| D0 | 122 / 123 | 117 / 116 |
+| D1 | 124 / 125 | 115 / 114 |
+| CLK | 126 / 128 | 113 / 112 |
 
-Los seis conductores DSI no incluyen alimentación, tierra ni retroiluminación.
-
-## Conexiones de referencia de placa
-
-El arnés de depuración de `main` se retiró. Las conexiones siguientes se
-conservan como referencia, no como un target disponible en esta rama.
-
-Referencia y pinout confirmados por el responsable para `gateware/platforms/fpgbc.py`:
-
-| Recurso | Pin de FPGA | Declaración del target |
-|---|---:|---|
-| Reloj de control | 11 | 40 MHz, `LVCMOS33` |
-| UART RX | 28 | Entrada de recepción en la FPGA, `LVCMOS33` |
-| UART TX | 27 | Salida de transmisión de la FPGA, `LVCMOS33` |
-
-UART es el enlace serie de depuración, no DSI. RX y TX se nombran desde la FPGA:
-el transmisor del adaptador se conecta al receptor de la FPGA y viceversa,
-con referencia de tierra común y niveles compatibles. No aplicar estos
-estándares de 3,3 V a las ramas LP del panel.
-
-La integración anterior usaba openFPGALoader con un FT232RL y la asignación
-`TXD:CTS:RTS:RXD` indicada por el responsable. Esa asignación depende del
-programador y cableado; no confundirla con los pines UART 28/27. La UART de
-depuración se ha usado en `/dev/ttyACM2`, pero Linux puede asignar otro puerto.
-`make bitstream` hace la revisión digital y genera el archivo de forma offline.
-
-## Mapa físico
-
-**Los números son pines de FPGA, no contactos del conector de pantalla.**
-Conectividad y resistencias aportadas por el usuario mediante seguimiento de
-pistas. La función LP/HS está respaldada por Gowin IPUG948, figura 4-3; falta
-validar la configuración concreta de E/S.
-
-| Conductor | Rama GPIO/LP | Resistencia | Rama diferencial/HS |
-|---|---:|---:|---:|
-| CLK_N | 128 | 100 Ω | 112 |
-| CLK_P | 126 | 100 Ω | 113 |
-| D1_N | 125 | 100 Ω | 114 |
-| D1_P | 124 | 100 Ω | 115 |
-| D0_N | 123 | 100 Ω | 116 |
-| D0_P | 122 | 100 Ω | 117 |
-
-Cada fila tiene esta topología: doce pines de FPGA actúan sobre seis conductores.
+Cada conductor tiene dos ramas: un `TBUF` de BANK0 en serie con 100 Ω y
+un `TLVDS_TBUF` de BANK1 diferencial por par, conectado directamente.
+Las seis resistencias de rama no son una terminación entre P y N.
 
 ```text
-Pin GPIO/LP ── 100 Ω ──┬── Conductor de pantalla
-Pin diferencial/HS ───┘
+Pad LP ── 100 Ω ──┬── conductor del panel
+Pad HS ───────────┘
 ```
 
-Los pads dorados y vías observados son posibles puntos de prueba, sin función
-de fabricación confirmada. Las vías no convierten niveles ni protocolos.
+| Ramas | VCCIO / medición con multímetro | Configuración de E/S |
+|---|---|---|
+| LP (BANK0) | Pin 127 / 1,21 V | `LVCMOS12`, DRIVE=8, slew FAST, sin pull |
+| HS (BANK1) | Pin 109 / 2,52 V | `LVDS25` diferencial, sin pull |
 
-## Alimentaciones medidas
+En LP se deshabilita la rama diferencial. En HS se polariza a cero por
+las ramas LP de 100 Ω mientras conduce el diferencial. Los pulls
+declarados aplican tras la configuración; el RTL no controla el
+estado previo de los pads. Las tensiones de banco no establecen por sí
+solas la amplitud común o diferencial en el conector.
 
-| Banco | Pin VCCIO | Medición del usuario | Ramas |
-|---|---:|---:|---|
-| BANK0 | 127 | 1,21 V | GPIO/LP |
-| BANK1 | 109 | 2,52 V | Diferenciales/HS |
+| Recurso | Pin | Configuración y función en el diseño |
+|---|---:|---|
+| Referencia | 11 | `LVCMOS33`, 40 MHz |
+| Pulsador | 120 | `LVCMOS25`, pull-up; activo bajo, reset de la lógica de placa |
+| `PANEL_CTRL` | 26 | `LVCMOS33`, DRIVE=8, slew SLOW, pull-up; pulso alto en el prearranque |
+| Backlight EN | 46 | `LVCMOS33` sin pull; alto durante funcionamiento |
+| Backlight PWM | 47 | `LVCMOS33` sin pull; bajo sostenido para brillo máximo, alto en reposo |
 
-UG229 identifica esos VCCIO para EQ144 y variantes; el pin 108 es VCC del núcleo.
-El responsable corrigió la lectura de BANK0 a **1,21 V**, medida con multímetro
-identificado como «unit-t utc33c» (comunicación del 2026-11-02); sustituye la
-lectura anterior de 1,30 V. Fecha de la medición, precisión y condiciones
-detalladas de alimentación/carga pendientes de registrar.
-1,21 V está dentro del rango de VCCIO de salida LVCMOS12 de **1,14–1,26 V**
-(DS226-2.7E, tabla 3-10). 2,52 V es coherente con 2,5 V nominales.
-Estas lecturas no validan niveles, transitorios ni conformidad D-PHY sobre los
-conductores del panel.
+La función del pin 26 en el LCD, su continuidad hasta el panel y las
+amplitudes en esa ruta no están confirmadas. El perfil declarado del
+pin 26 y los de backlight no son mediciones de VCCIO de BANK6 y BANK5.
+Ver barras con brillo máximo confirma el funcionamiento de la combinación
+EN/PWM en la placa probada; queda por caracterizar el circuito de backlight.
 
-## Drivers y seguridad
+## Programador
 
-- VCCIO no determina por sí solo la tensión sobre el conductor. No aplicar
-  3,3 V a LP; la lectura de 1,21 V del banco no sustituye la validación de sus
-  salidas sobre el panel.
-- Durante LPDT, el driver HS no debe conducir: se necesita controlar su
-  habilitación real, no solo sus datos internos.
-- En el target principal, `dphy_pads` usa `TBUF`/LVCMOS12 para LP y
-  `TLVDS_TBUF`/LVDS25 para HS, con `OEN=0` activo (UG289). En LP se
-  desconecta el diferencial; en HS las ramas LP van a cero por los 100 Ω,
-  como en TN100, figura 3. Las ramas LP forman parte de la red de polarización.
-  `PULL_MODE=NONE` rige tras configuración; los pulls de arranque quedan
-  fuera del control del RTL.
-- Las seis resistencias de rama **no son una terminación entre P y N**.
-  No añadir, retirar ni cambiar resistencias o alimentaciones por analogía.
-- Una salida LVDS genérica no garantiza conformidad D-PHY. Antes de configurar
-  estándares, corrientes o primitivas, comprobar FPGA exacta y red externa.
-- No habilitar drivers simultáneamente sin analizar su interacción.
-- Medir continuidad/resistencia solo con batería y USB desconectados.
-- Para tensión, usar GND confirmado y pads de desacoplo identificados; evitar
-  cortocircuitos entre patillas. Un multímetro no valida formas de onda HS.
-- No programar flash ni ensayar en placa sin revisión de E/S y autorización.
+El objetivo de carga usa un FT232RL con `--pins TXD:CTS:RTS:RXD` en el
+orden TDI:TDO:TCK:TMS de openFPGALoader, a 1 MHz. Comprueba la
+asignación y la referencia de tierra del cable antes de conectarlo.
+Mantén el panel conectado antes de alimentar la placa.
 
-## Referencias
+## Alcance de la comprobación eléctrica
 
-- [FunnyPlaying FPGBC Kit](https://funnyplaying.com/products/fpgbc-kit).
-- [EarthLCD: LCD-49754-001 / JDI LT031MDZ4000](https://earthlcd.com/products/earthlcd-3-1-720720).
-- [Datasheet LT031MDZ4000](https://www.panoxdisplay.com/uploadfile/datasheet/LT031MDZ4000.pdf): confirmar variante antes de aplicar requisitos.
-- [Gowin UG229](https://cdn.gowinsemi.com.cn/UG229E.pdf): tablas 3-4 a 3-6, encapsulados y alimentaciones.
-- [Gowin DS226](https://cdn.gowinsemi.com.cn/DS226E.pdf): familia GW2AR.
-- [Gowin IPUG948](https://cdn.gowinsemi.com.cn/IPUG948E.pdf): sección 4.2, figura 4-3, topología TLVDS con ramas de 100 Ω.
-- [Gowin TN100](https://cdn.gowinsemi.com.cn/TN100.pdf): figura 3, conexión de un transmisor LP/HS con resistencias de 100 Ω.
-- [Gowin UG289](https://cdn.gowinsemi.com.cn/UG289E.pdf): GPIO, buffers, pulls y configuración. IPUG948-2.3E remite la red resistiva a TN100; la figura 4-3 citada corresponde a revisiones anteriores.
-- [Gowin: soluciones MIPI](https://www.gowinsemi.com/en/market/white_papers/44).
+Quedan por medir niveles y transitorios LP, amplitud y modo común HS,
+y fase/ojos de CLK, D0 y D1 en el conector. El LA1010 registra niveles
+respecto de un umbral, no amplitudes ni calidad de señal HS a 440 Mbit/s.
+Las barras visibles, los modelos de pads y el enrutado digital no
+constituyen una prueba de conformidad MIPI D-PHY.
 
-Las notas e IP de fabricantes pueden tener restricciones propias; no convierten
-una implementación particular en un requisito universal de MIPI.
+Referencias: [Gowin UG229](https://cdn.gowinsemi.com.cn/UG229E.pdf)
+(encapsulado), [DS226](https://cdn.gowinsemi.com.cn/DS226E.pdf) (límites
+eléctricos), [UG289](https://cdn.gowinsemi.com.cn/UG289E.pdf) (primitivas
+y E/S) y [TN100](https://cdn.gowinsemi.com.cn/TN100.pdf) (red LP/HS).

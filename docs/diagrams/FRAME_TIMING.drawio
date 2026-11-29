@@ -5,7 +5,7 @@
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
-        <mxCell id="title" value="FRAME_TIMING — encuadre experimental de MIPI_TX" style="text;html=1;align=left;fontSize=28;fontStyle=1;fontColor=#20313F;" vertex="1" parent="1">
+        <mxCell id="title" value="FRAME_TIMING — encuadre de MIPI_TX" style="text;html=1;align=left;fontSize=28;fontStyle=1;fontColor=#20313F;" vertex="1" parent="1">
           <mxGeometry x="30" y="20" width="1500" height="45" as="geometry"/>
         </mxCell>
         <mxCell id="subtitle" value="Componente interno de LINK_FSM + TIMER · datapath en ↓CLK_BYTE · sin FSM ni temporizador de línea" style="text;html=1;align=left;fontSize=17;fontColor=#344654;" vertex="1" parent="1">
@@ -73,8 +73,8 @@
         <mxCell id="consumer" value="&lt;b&gt;LINK_FSM /&lt;br&gt;HS_PACKER&lt;/b&gt;" style="rounded=0;html=1;fillColor=#F3F2DB;strokeColor=#3B505C;strokeWidth=2;fontSize=18;verticalAlign=top;spacingTop=15;" vertex="1" parent="1"><mxGeometry x="1350" y="475" width="180" height="160" as="geometry"/></mxCell>
         <mxCell id="consumer-label" value="BURST_KIND[1:0]" style="text;html=1;align=left;fontSize=15;fontColor=#137987;" vertex="1" parent="1"><mxGeometry x="1360" y="550" width="170" height="25" as="geometry"/></mxCell>
         <mxCell id="kind-wire" style="endArrow=block;strokeColor=#137987;strokeWidth=3;exitX=1;exitY=0.85;entryX=0;entryY=0.45;" edge="1" parent="1" source="kind" target="consumer"><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="recipe" value="&lt;b&gt;Decodificación del índice previo al ↓&lt;/b&gt;&lt;br&gt;0…2: VSS (00) · 3…10: HSS (01) · 11…730: RGB (10) · 731…742: HSS (01)&lt;br&gt;Hipótesis de ensayo aprobada; no es una decodificación de la captura." style="rounded=0;html=1;whiteSpace=wrap;fillColor=#FFF8E6;strokeColor=#B7A46A;fontSize=18;align=left;spacing=15;" vertex="1" parent="1"><mxGeometry x="30" y="710" width="1500" height="100" as="geometry"/></mxCell>
-        <mxCell id="timing" value="&lt;b&gt;Flancos y retención&lt;/b&gt;&lt;br&gt;↑ LINK_FSM admite → BURST_START combinacional → ↓ captura tipo actual y avanza índice.&lt;br&gt;Sin inicio, ambos registros retienen. Reset tiene prioridad; no hay reset por paquete.&lt;br&gt;El descriptor se usa tras capturarlo, no en el mismo ↓. Camino ↑→↓: medio ciclo (~9,09 ns a 55 MHz)." style="rounded=0;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#8798A4;fontSize=18;align=left;spacing=15;" vertex="1" parent="1"><mxGeometry x="30" y="835" width="1500" height="135" as="geometry"/></mxCell>
+        <mxCell id="recipe" value="&lt;b&gt;Decodificación del índice previo al ↓&lt;/b&gt;&lt;br&gt;0: VSS (00) · 1…7: HSS (01) · 8…727: RGB (10) · 728…742: HSS (01)" style="rounded=0;html=1;whiteSpace=wrap;fillColor=#FFF8E6;strokeColor=#B7A46A;fontSize=18;align=left;spacing=15;" vertex="1" parent="1"><mxGeometry x="30" y="710" width="1500" height="100" as="geometry"/></mxCell>
+        <mxCell id="timing" value="&lt;b&gt;Flancos y retención&lt;/b&gt;&lt;br&gt;↑ LINK_FSM entra en LP01 → BURST_START → ↓ captura el tipo actual y avanza el índice.&lt;br&gt;Sin inicio, ambos registros retienen. Reset tiene prioridad; no hay reset por paquete.&lt;br&gt;Camino ↑→↓: medio ciclo (~9,09 ns a 55 MHz)." style="rounded=0;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#8798A4;fontSize=18;align=left;spacing=15;" vertex="1" parent="1"><mxGeometry x="30" y="835" width="1500" height="135" as="geometry"/></mxCell>
       </root>
     </mxGraphModel>
   </diagram>

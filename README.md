@@ -1,13 +1,18 @@
 # Pantalla FPGBC
 
-Controlador MIPI DSI para la Gowin GW2AR-LV18EQ144PC8/I7. La configuración
-validada en placa muestra barras RGB888 de 720 × 720 con brillo máximo,
-dos carriles HS y reloj diferencial reenviado.
-El enlace usa 1166 ciclos de byte por línea y 743 líneas por cuadro.
-`PANEL_STARTUP` conduce el preámbulo LP y el pulso de 200 µs del pin 26
-antes de entregar el enlace a la inicialización de 18 paquetes.
+Transmisor MIPI DSI unidireccional en Verilog para la placa FunnyPlaying
+FPGBC con FPGA Gowin GW2AR-LV18EQ144PC8/I7 y LCD de 720 × 720. En placa
+muestra ocho barras RGB888 con brillo máximo. Usa una referencia de 40 MHz,
+dos carriles de datos y un par de reloj diferencial.
 
-## Construir y cargar
+El top LiteX/Migen integra el prearranque del panel, un secuenciador de
+comandos LP y una fuente de barras sin framebuffer. `mipi_tx` organiza el
+tráfico LP y las ráfagas de vídeo HS; `phy` gobierna los drivers de salida,
+serializa los datos y reenvía el reloj.
+
+## Entorno, compilación y carga
+
+Instala [Pixi](https://pixi.sh/) en Linux x86-64. Desde la raíz:
 
 ```sh
 pixi install --locked
@@ -16,32 +21,32 @@ make build
 make configure-gowin
 ```
 
-`make` equivale a `make build`. Genera `build/fpgbc.fs` tras verificar la
-implementación. `make configure-gowin` actualiza el bitstream si hace falta
-y lo carga en SRAM mediante openFPGALoader y el programador FT232RL.
-La carga es temporal y no escribe la memoria flash.
+`make build` (también `make`) genera `build/fpgbc.fs`.
+`make configure-gowin` lo actualiza si hace falta y programa la SRAM
+mediante openFPGALoader y un FT232RL. La carga es volátil y no escribe la
+flash. Consulta el [cableado](docs/hardware.md#programador) antes de conectar
+el programador.
 
-## Simular
+## Simulación y mantenimiento
 
 ```sh
 make test
 make sim MODULE=lp_tx
 make wave MODULE=lp_tx
+make clean
+make help
 ```
 
-`make test` ejecuta la regresión sin interfaz gráfica: arranque, paquetes y
-CRC/ECC, vídeo y temporización, aislamiento, rearme y pruebas de auditoría.
-El banco integrado acorta esperas de inicialización; el banco de arranque
-comprueba las esperas de prearranque a escala real.
+`test` ejecuta la regresión sin interfaz gráfica; `sim` ejecuta un banco y
+genera ondas en `build/sim/`; `wave` abre las ondas generadas en GTKWave.
+`clean` borra los productos del flujo y `help` lista los objetivos y bancos.
 
-`make sim` ejecuta el banco indicado y guarda un `.fst` en `build/sim/`.
-`make wave` abre ese archivo con GTKWave. `make help` lista los bancos
-disponibles y `make clean` elimina los productos de este flujo.
+## Repositorio
 
-`frame_timing` comprueba el encuadre completo. El banco `mipi_tx`
-reconstruye el tráfico del TOP desde los pads modelados; con `+full_frames`
-comprueba dos cuadros completos. `make build` audita el reloj reenviado
-con IODELAY de 32 taps y las rutas de los carriles HS. Las recetas de los
-ensayos anteriores están en `d8567ca`.
+- [`rtl/`](rtl/): transmisor, fuente de barras, PHY y control de placa.
+- [`gateware/`](gateware/), [`constraints/`](constraints/): integración LiteX/Migen, pinout y restricciones.
+- [`sim/`](sim/), [`tools/`](tools/): bancos, modelos y utilidades de desarrollo.
 
-[Documentación](docs/README.md) · [Datos físicos y pinout](docs/hardware.md)
+[Arquitectura](docs/arquitectura.md) · [Hardware](docs/hardware.md) ·
+[Temporización y protocolo](docs/temporizacion_dsi.md) ·
+[Desarrollo y simulación](docs/desarrollo.md)
