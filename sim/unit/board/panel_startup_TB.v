@@ -104,6 +104,10 @@ module panel_startup_TB;
   end
 
   initial begin
+    if ($test$plusargs("waves")) begin
+      $dumpfile("panel_startup_TB.fst");
+      $dumpvars(0, PRE_LP_ACTIVE, LP_PADS, INIT_ENABLE, PANEL_CTRL, CUT, LP_DRIVEN, READY, LOCK);
+    end
     #385_000_000;
     $fatal(1, "Timeout en PANEL_STARTUP");
   end

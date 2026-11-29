@@ -8,11 +8,6 @@ from migen import ClockDomain, Constant, Instance, Module, Signal
 from gateware.platforms.fpgbc import Platform
 
 
-ROOT = Path(__file__).resolve().parents[2]
-RTL = ROOT / "rtl"
-REG_0 = RTL / "mipi_tx/reg_0.v"
-
-
 class FPGBCWhiteTarget(Module):
     def __init__(self, platform, *, white=False, delay=False, data_only=False,
                  data_timing=False, panel_video=False, keep_video_clk=False,
@@ -163,80 +158,23 @@ class FPGBCWhiteTarget(Module):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     epilog="Usa make para seleccionar el perfil funcional.")
-    parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--rom-include", type=Path, default=ROOT / "build/init_sequencer")
-    parser.add_argument("--panel-video", action="store_true", help="Modo LT031MDZ4000 de 60 Hz")
-    parser.add_argument("--keep-video-clk", action="store_true", help="Sostener CLK entre ráfagas de vídeo")
-    parser.add_argument("--panel-line-2120", action="store_true", help="Líneas de 21,20 µs con CLK sostenido")
-    parser.add_argument("--early-video-clk", action="store_true", help="Activar CLK en el último ms de espera LP")
-    parser.add_argument("--panel-frame-743", action="store_true", help="743 líneas por cuadro con CLK adelantado")
-    parser.add_argument("--warm-video", action="store_true", help="Omitir LPDT para un panel ya configurado")
-    parser.add_argument("--stock-clk-oser8", action="store_true", help="CLK reenviado con OSER8 y CLKOUTP")
-    parser.add_argument("--panel-startup", choices=("lp", "video"),
-                        help="Añadir prearranque con la ROM capturada")
-    parser.add_argument("--panel-ctrl-pad", action="store_true",
-                        help="Conectar el pulso de arranque al pin 26")
-    parser.add_argument("--bl-full-active-low", action="store_true",
-                        help="Ensayar brillo máximo con PWM activo bajo")
-    pattern = parser.add_mutually_exclusive_group(required=True)
-    pattern.add_argument("--bars", action="store_true", help="Barras fijas")
-    pattern.add_argument("--white", action="store_true", help="Blanco fijo, mismo encuadre")
-    parser.add_argument("--delay", action="store_true", help="Ensayar el IODELAY de 32 taps")
-    parser.add_argument("--clock-taps", type=int, default=32, help="Taps de IODELAY con --delay (32 por defecto)")
-    parser.add_argument("--data-only", action="store_true",
-                         help="Experimental: HS_CLK aislado, LP_CLK=11 en init y 00 en video")
-    parser.add_argument("--data-timing", action="store_true",
-                        help="Perfil temporal experimental de 1166 ciclos, requiere --data-only")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output_dir", type=Path)
+    parser.add_argument("sources", type=Path, nargs="+")
     args = parser.parse_args()
-    if args.panel_startup and (args.data_only or args.warm_video):
-        parser.error("--panel-startup requiere el enlace completo y la ROM capturada")
-    if args.data_only and args.delay:
-        parser.error("--data-only y --delay son incompatibles")
-    if args.data_timing and not args.data_only:
-        parser.error("--data-timing requiere --data-only")
-    if args.data_only and (args.panel_video or args.keep_video_clk):
-        parser.error("--panel-video y --keep-video-clk requieren el reloj diferencial")
-    if args.panel_line_2120 and not (args.panel_video and args.keep_video_clk):
-        parser.error("--panel-line-2120 requiere --panel-video y --keep-video-clk")
-    if args.early_video_clk and not args.panel_line_2120:
-        parser.error("--early-video-clk requiere --panel-line-2120")
-    if args.panel_frame_743 and not args.early_video_clk:
-        parser.error("--panel-frame-743 requiere --early-video-clk")
-    if args.warm_video and not args.panel_frame_743:
-        parser.error("--warm-video requiere --panel-frame-743")
-    if args.stock_clk_oser8 and (not args.panel_frame_743 or args.delay):
-        parser.error("--stock-clk-oser8 requiere --panel-frame-743 y no admite --delay")
-    if not 0 <= args.clock_taps <= 127 or (args.clock_taps != 32 and not args.delay):
-        parser.error("--clock-taps requiere --delay y un valor entre 0 y 127")
-
-    platform = Platform(mixed_phy=True, data_only=args.data_only)
+    platform = Platform(mixed_phy=True)
     # LiteX exports a build script too. Disable its packaging step for this target.
     platform.toolchain.packer_cmd = "false"
     platform.toolchain._synth_opts += " -nobram"
-    platform.add_verilog_include_path(str(args.rom_include.resolve()))
-    # Conservar el orden de lectura usado antes de aplanar phy/*/src.
-    for pattern in ("phy/phy.v", "phy/clock_ddr.v", "phy/clock_gen.v", "phy/dphy_pads.v",
-                    "phy/hs_serializer.v", "phy/*/*.v", "mipi_tx/*.v", "mipi_tx/*/*.v",
-                    "init_sequencer/*.v", "video_source/*.v"):
-        for source in sorted(RTL.glob(pattern)):
-            if source != REG_0:
-                platform.add_source(source)
-    # Conservar la posición de reg_0 en el orden de síntesis.
-    platform.add_source(REG_0)
-    platform.add_source(RTL / "board/fpgbc_white_control.v")
-    if args.panel_startup:
-        platform.add_source(RTL / "board/panel_startup.v")
-    platform.build(FPGBCWhiteTarget(platform, white=args.white, delay=args.delay,
-                                    data_only=args.data_only, data_timing=args.data_timing,
-                                    panel_video=args.panel_video, keep_video_clk=args.keep_video_clk,
-                                    panel_line_2120=args.panel_line_2120, early_video_clk=args.early_video_clk,
-                                    panel_frame_743=args.panel_frame_743, clock_taps=args.clock_taps,
-                                      warm_video=args.warm_video, stock_clk_oser8=args.stock_clk_oser8,
-                                      panel_startup=args.panel_startup,
-                                      panel_ctrl_pad=args.panel_ctrl_pad,
-                                      bl_full_active_low=args.bl_full_active_low),
+    platform.add_verilog_include_path(str(args.output_dir.resolve()))
+    for source in args.sources:
+        platform.add_source(source.resolve())
+    target = FPGBCWhiteTarget(
+        platform, delay=True, panel_video=True, keep_video_clk=True,
+        panel_line_2120=True, early_video_clk=True, panel_frame_743=True,
+        clock_taps=32, panel_startup="video", panel_ctrl_pad=True, bl_full_active_low=True,
+    )
+    platform.build(target,
                    build_dir=str(args.output_dir), build_name="fpgbc_white",
                    run=False, timingstrict=True)
 

@@ -34,9 +34,4 @@ pythondata-software-compiler_rt = { git = "https://github.com/litex-hub/pythonda
 pythondata-cpu-vexriscv = { git = "https://github.com/litex-hub/pythondata-cpu-vexriscv.git", branch = "master" }
 
 [tasks]
-test = "make test"
-test-init = "make -C sim/unit/init_sequencer test"
-test-gateware = "python -B -m unittest discover -s sim/python -v"
 test-captures = "python -B -m unittest discover -s tools/capture -p 'test_*.py' -v"
-sim = "make sim"
-wave = "make wave"

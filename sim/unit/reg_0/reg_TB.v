@@ -95,8 +95,10 @@ module reg_TB;
   endtask
 
   initial begin
-    $dumpfile("reg_TB.vcd");
-    $dumpvars(0, reg_TB);
+    if ($test$plusargs("waves")) begin
+      $dumpfile("reg_TB.fst");
+      $dumpvars(0, reg_TB);
+    end
 
     $display("CASO 1: sin reset, X inicial y retencion antes de cargar");
     #1;

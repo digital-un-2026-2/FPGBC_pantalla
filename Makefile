@@ -1,18 +1,85 @@
-.DEFAULT_GOAL := help
-PIXI ?= pixi
-EDA := $(if $(filter $(CURDIR),$(PIXI_PROJECT_ROOT)),,$(PIXI) run --locked)
+.DEFAULT_GOAL := build
+.DELETE_ON_ERROR:
 
-TARGETS := test sim wave synth route audit bitstream
-.PHONY: help $(TARGETS)
+BUILD ?= build
+OUT := $(abspath $(BUILD))
+HW := $(OUT)/gateware
+TOP := $(HW)/fpgbc_white
+BITSTREAM := $(OUT)/fpgbc.fs
+
+PYTHON ?= python
+YOSYS ?= yosys
+NEXTPNR ?= yowasp-nextpnr-himbaechel-gowin
+
+PHY := rtl/phy
+MIPI := rtl/mipi_tx
+CAPTURE := rtl/init_sequencer/init_mem.hex
+ROM := $(HW)/init_mem_table.vh
+TARGET := gateware/targets/fpgbc_white.py
+AUDIT := $(wildcard tools/audit/*.py) tools/probes/dphy_pads/verify_route.py
+
+# El orden de lectura de Yosys forma parte de la reproducción del bitstream.
+REG := $(MIPI)/reg_0.v
+RTL := $(addprefix $(PHY)/,phy.v clock_ddr.v clock_gen.v dphy_pads.v hs_serializer.v) \
+	$(sort $(wildcard $(PHY)/*/*.v)) \
+	$(filter-out $(REG),$(sort $(wildcard $(MIPI)/*.v))) \
+	$(sort $(wildcard $(MIPI)/*/*.v)) \
+	$(sort $(wildcard rtl/init_sequencer/*.v)) \
+	$(sort $(wildcard rtl/video_source/*.v)) \
+	$(REG) rtl/board/fpgbc_white_control.v rtl/board/panel_startup.v
+
+.PHONY: build configure-gowin test sim wave clean help
+build: $(BITSTREAM) $(BITSTREAM).review.json
+	@echo "Bitstream: $(BITSTREAM)"
+
+configure-gowin: build
+	openFPGALoader --cable ft232RL --pins TXD:CTS:RTS:RXD --freq 1000000 \
+		--write-sram --bitstream "$(BITSTREAM)"
+
+$(ROM): $(CAPTURE) tools/rom/gen_init_mem_table.py Makefile
+	@mkdir -p "$(@D)"
+	$(PYTHON) tools/rom/gen_init_mem_table.py "$@" --capture "$<"
+
+$(TOP).v $(TOP).ys $(TOP).cst &: $(TARGET) gateware/platforms/fpgbc.py $(RTL) \
+		$(sort $(dir $(RTL))) Makefile pixi.lock
+	$(PYTHON) -B -m gateware.targets.fpgbc_white "$(HW)" $(RTL)
+
+$(TOP).json: $(TOP).v $(TOP).ys $(ROM)
+	@echo "Síntesis: $(HW)/synth.log"
+	cd "$(HW)" && $(YOSYS) -Q -q -l synth.log -s fpgbc_white.ys
+
+$(TOP).sdc: constraints/fpgbc_white.sdc
+	@mkdir -p "$(@D)"
+	cp "$<" "$@"
+
+$(TOP)_routed.json: $(TOP).json $(TOP).cst $(TOP).sdc
+	@echo "Enrutado: $(HW)/route.log"
+	cd "$(HW)" && $(NEXTPNR) -q --device GW2AR-LV18EQ144PC8/I7 \
+		--vopt family=GW2A-18C --vopt cst=fpgbc_white.cst --vopt disable_gp_clock_routing \
+		--sdc fpgbc_white.sdc --json fpgbc_white.json \
+		--write "$(@F)" --log route.log --report timing.json
+
+# Publicar el .fs solo después de auditar rutas, fusibles y lectura del candidato.
+$(BITSTREAM) $(BITSTREAM).review.json &: $(TOP)_routed.json $(AUDIT)
+	@stage=$$(mktemp -d "$(OUT)/.pack.XXXXXX") && \
+		trap 'rm -f "$$stage/fpgbc.fs" "$$stage/fpgbc.fs.review.json"; rmdir "$$stage"' EXIT && \
+		$(PYTHON) -B -m tools.audit.review_white "$(HW)" delay --clock-taps 32 \
+			--panel-ctrl-pad --output "$$stage/fpgbc.fs" && \
+		mv "$$stage/fpgbc.fs.review.json" "$(BITSTREAM).review.json" && \
+		mv "$$stage/fpgbc.fs" "$(BITSTREAM)"
+
+include sim/Makefile
+
+clean:
+	rm -rf -- "$(HW)" "$(SIM_OUT)"
+	rm -f -- "$(BITSTREAM)" "$(BITSTREAM).review.json"
+
 help:
-	@echo "make test       comprueba el enlace en simulación"
-	@echo "make sim        genera las ondas de simulación"
-	@echo "make wave       abre las últimas ondas"
-	@echo "make synth      sintetiza el diseño"
-	@echo "make route      coloca y enruta el diseño"
-	@echo "make audit      audita el diseño enrutado"
-	@echo "make bitstream  genera y audita el bitstream en build/"
-
-# Una sola invocación aunque se pidan varios objetivos con make -j.
-$(TARGETS) &:
-	+@$(EDA) $(MAKE) --no-print-directory -C gateware $(filter $(TARGETS),$(MAKECMDGOALS)) $(if $(BUILD),BUILD="$(abspath $(BUILD))")
+	@echo "make build                  genera build/fpgbc.fs (objetivo por defecto)"
+	@echo "make configure-gowin        carga el bitstream vigente en SRAM"
+	@echo "make test                   ejecuta la regresión funcional"
+	@echo "make sim MODULE=lp_tx       ejecuta un banco y genera ondas"
+	@echo "make wave MODULE=lp_tx      abre sus ondas en GTKWave"
+	@echo "make clean                  borra los productos de este flujo"
+	@echo "make help                   muestra esta ayuda"
+	@echo "Módulos: $(MODULES)"

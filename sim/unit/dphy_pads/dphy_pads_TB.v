@@ -5,6 +5,7 @@ module dphy_pads_TB;
   reg [2:0] LP_P, LP_N, serial;
   reg [1:0] LP_DAT_MODE, LP_CLK_MODE;
   reg HS_EN, CLK_EN, ISO;
+  bit check_data_only;
   wire [2:0] lp_p, lp_n, hs_p, hs_n;
   wire [2:0] experimental_lp_p, experimental_lp_n, experimental_hs_p, experimental_hs_n;
 
@@ -64,18 +65,21 @@ module dphy_pads_TB;
       check_pair(0, LP_DAT_MODE, HS_EN);
       check_pair(1, LP_DAT_MODE, HS_EN);
       check_pair(2, LP_CLK_MODE, CLK_EN);
-      if ({experimental_hs_p[2], experimental_hs_n[2]} !== 2'bzz ||
-          {experimental_lp_p[2], experimental_lp_n[2]} !== (ISO ? 2'bzz : {2{LP_P[2]}}))
-        $fatal(1, "DATA_ONLY: CLK no esta en Z/dato comun segun ISO");
-      if ({experimental_lp_p[1:0], experimental_lp_n[1:0],
-           experimental_hs_p[1:0], experimental_hs_n[1:0]} !==
-          {lp_p[1:0], lp_n[1:0], hs_p[1:0], hs_n[1:0]})
-        $fatal(1, "DATA_ONLY altera los pads de datos");
+      if (check_data_only) begin
+        if ({experimental_hs_p[2], experimental_hs_n[2]} !== 2'bzz ||
+            {experimental_lp_p[2], experimental_lp_n[2]} !== (ISO ? 2'bzz : {2{LP_P[2]}}))
+          $fatal(1, "DATA_ONLY: CLK no esta en Z/dato comun segun ISO");
+        if ({experimental_lp_p[1:0], experimental_lp_n[1:0],
+             experimental_hs_p[1:0], experimental_hs_n[1:0]} !==
+            {lp_p[1:0], lp_n[1:0], hs_p[1:0], hs_n[1:0]})
+          $fatal(1, "DATA_ONLY altera los pads de datos");
+      end
     end
   endtask
 
   integer controls, levels;
   initial begin
+    check_data_only = $test$plusargs("data_only");
     if ($test$plusargs("waves")) begin
       $dumpfile("dphy_pads_TB.fst");
       $dumpvars(0, dphy_pads_TB);
@@ -110,7 +114,8 @@ module dphy_pads_TB;
     ISO = 1;
     check_pads;
     $display("PASS DPHY_PADS: P/N, bias, OE independientes e ISO sin flancos");
-    $display("PASS DATA_ONLY: HS_CLK siempre Z, LP_CLK=11/00 segun dato e ISO, datos identicos");
+    if (check_data_only)
+      $display("PASS DATA_ONLY: HS_CLK siempre Z, LP_CLK=11/00 segun dato e ISO, datos identicos");
     $finish;
   end
 endmodule

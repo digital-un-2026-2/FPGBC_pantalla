@@ -94,6 +94,10 @@ module clock_data_phase_TB;
     $finish;
   end
   initial begin
+    if ($test$plusargs("waves")) begin
+      $dumpfile("clock_data_phase_TB.fst");
+      $dumpvars(1, clock_data_phase_TB);
+    end
     #2000000;
     $fatal(1, "Tiempo agotado en diagnostico de fase");
   end

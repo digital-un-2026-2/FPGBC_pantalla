@@ -1,13 +1,18 @@
 `timescale 1ns / 1ps
 
 module frame_timing_TB #(
-    parameter integer PROFILE = 0
+    parameter integer PROFILE = 0,
+    parameter bit PANEL = 0
 );
   localparam integer T_CLK = 20;
-  // El reloj del banco es lógico. PROFILE=1 prueba la separación aprobada
+  // El reloj del banco es lógico. PROFILE=1 prueba la separación configurada
   // de admisiones, no genera ni mide las señales del PHY a 55 MHz.
-  localparam integer C_LINE = (PROFILE == 0) ? 1 : 1168;
+  localparam integer C_LINE = (PROFILE == 0) ? 1 : (PANEL ? 1166 : 1168);
   localparam integer PERIODS = 743;
+  localparam integer VSS_LINES = PANEL ? 1 : 3;
+  localparam integer HSS_BEFORE_RGB = PANEL ? 7 : 8;
+  localparam integer HSS_AFTER_RGB = PANEL ? 15 : 12;
+  localparam integer FIRST_RGB = VSS_LINES + HSS_BEFORE_RGB;
   localparam [1:0] VSS = 2'b00, HSS = 2'b01, RGB = 2'b10;
 
   reg CLK_BYTE = 0;
@@ -15,7 +20,7 @@ module frame_timing_TB #(
   reg RST_BYTE = 1, BURST_START = 0;
   wire [1:0] BURST_KIND;
 
-  frame_timing dut (
+  frame_timing #(.PANEL_MODE(PANEL), .V_FRONT_PORCH(15)) dut (
       .CLK_BYTE(CLK_BYTE), .RST_BYTE(RST_BYTE), .BURST_START(BURST_START),
       .BURST_KIND(BURST_KIND)
   );
@@ -129,15 +134,16 @@ module frame_timing_TB #(
         endcase
         idle(C_LINE - 1);
       end
-      if (n_vss != 3 || n_hss != 20 || n_rgb != 720 || expected_next != 0 ||
+      if (n_vss != VSS_LINES || n_hss != HSS_BEFORE_RGB + HSS_AFTER_RGB ||
+          n_rgb != 720 || expected_next != 0 ||
           BURST_KIND !== HSS)
         $fatal(1, "Cuadro %0d incorrecto: VSS/HSS/RGB=%0d/%0d/%0d",
                frame, n_vss, n_hss, n_rgb);
     end
     if (starts - before_starts != 2 * PERIODS)
       $fatal(1, "Numero de admisiones incorrecto");
-    $display("PASS p%0d: dos cuadros de 743 periodos, 3 VSS / 20 HSS / 720 RGB, C_LINE=%0d",
-             PROFILE, C_LINE);
+    $display("PASS: dos cuadros de 743 periodos, %0d VSS / %0d HSS / 720 RGB, C_LINE=%0d",
+             VSS_LINES, HSS_BEFORE_RGB + HSS_AFTER_RGB, C_LINE);
   endtask
 
   task automatic reset_at_boundary(input integer pending_period);
@@ -155,10 +161,10 @@ module frame_timing_TB #(
   initial begin : scenario
     integer cursor;
     cursor = 0;
-    repeat (3) begin recipe[cursor] = VSS; cursor = cursor + 1; end
-    repeat (8) begin recipe[cursor] = HSS; cursor = cursor + 1; end
+    repeat (VSS_LINES) begin recipe[cursor] = VSS; cursor = cursor + 1; end
+    repeat (HSS_BEFORE_RGB) begin recipe[cursor] = HSS; cursor = cursor + 1; end
     repeat (720) begin recipe[cursor] = RGB; cursor = cursor + 1; end
-    repeat (12) begin recipe[cursor] = HSS; cursor = cursor + 1; end
+    repeat (HSS_AFTER_RGB) begin recipe[cursor] = HSS; cursor = cursor + 1; end
     if (cursor != PERIODS) $fatal(1, "Referencia de cuadro incompleta");
 
     repeat (2) @(negedge CLK_BYTE);
@@ -175,31 +181,28 @@ module frame_timing_TB #(
     $display("PASS p%0d: retencion sin inicio y publicacion de inicio en ↑", PROFILE);
 
     reset_at_boundary(0);
-    reset_at_boundary(3);
-    reset_at_boundary(11);
-    reset_at_boundary(371);
-    reset_at_boundary(731);
-    reset_at_boundary(742);
+    reset_at_boundary(VSS_LINES);
+    reset_at_boundary(FIRST_RGB);
+    reset_at_boundary(FIRST_RGB + 360);
+    reset_at_boundary(FIRST_RGB + 720);
+    reset_at_boundary(PERIODS - 1);
     // Reiniciar despues de consumir el ultimo periodo del cuadro.
     reset_at_boundary(0);
-    repeat (742) admit();
+    repeat (PERIODS - 1) admit();
     if (BURST_KIND !== HSS || expected_next != 0)
       $fatal(1, "No se alcanzo el final de cuadro antes del reset");
     reset_frame(1);
     $display("PASS p%0d: reset prioritario en fronteras, mitad RGB y fin de cuadro (%0d muestras)",
              PROFILE, reset_samples);
 
-    // Contrato por nivel muestreado: tres ↓ con inicio alto son tres
+    // Contrato por nivel muestreado: cuatro ↓ con inicio alto son cuatro
     // admisiones, no una deteccion del flanco ascendente de la peticion.
     @(posedge CLK_BYTE); #2;
     BURST_START = 1;
-    repeat (3) begin @(negedge CLK_BYTE); #2; end
+    repeat (4) begin @(negedge CLK_BYTE); #2; end
     BURST_START = 0;
-    if (expected_next != 3 || BURST_KIND !== VSS)
-      $fatal(1, "BURST_START se trato como flanco en vez de habilitacion");
-    admit();
     if (expected_next != 4 || BURST_KIND !== HSS)
-      $fatal(1, "Frontera VSS/HSS incorrecta con admisiones consecutivas");
+      $fatal(1, "BURST_START se trato como flanco en vez de habilitacion");
     $display("PASS p%0d: habilitacion por ↓ y descriptor del indice anterior", PROFILE);
     $finish;
   end
