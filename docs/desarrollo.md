@@ -8,7 +8,7 @@
 - Integración y pinout: [`gateware/targets/fpgbc.py`](../gateware/targets/fpgbc.py)
   conecta el RTL; [`gateware/platforms/fpgbc.py`](../gateware/platforms/fpgbc.py)
   define pines y estándares, y las restricciones de reloj se toman de
-  [`constraints/fpgbc_white.sdc`](../constraints/fpgbc_white.sdc).
+  [`constraints/fpgbc.sdc`](../constraints/fpgbc.sdc).
 - Comandos: la fuente de la tabla generada es
   [`rtl/init_sequencer/init_mem.hex`](../rtl/init_sequencer/init_mem.hex).
   El [generador de ROM](../tools/rom/gen_init_mem_table.py) valida el hash y

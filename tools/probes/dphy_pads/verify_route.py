@@ -35,14 +35,6 @@ def route_pips(net):
     return net["attributes"]["ROUTING"].split(";")[1::3]
 
 
-def verify_isolated_clock_pad(pad, high):
-    require(pad["type"] == "IOBUF"
-            and pad["connections"].get("OEN") == high
-            and pad["parameters"].get("NET_OEN") == "VCC"
-            and "DIFF_TYPE" not in pad["parameters"],
-            "DATA_ONLY: HS_CLK no es IOBUF con OEN=1 fijo")
-
-
 def iso_dominates_oen(oen, iso, luts, constants):
     """Prueba el cono combinacional, aunque síntesis lo reparta entre LUT."""
     leaves = set()
@@ -73,12 +65,11 @@ def iso_dominates_oen(oen, iso, luts, constants):
     return can_drive
 
 
-def verify_serial_route(cells, pair, site, fclk, byte, half, *, clock_oser8=False):
-    if pair == "CLK" and not clock_oser8:
+def verify_serial_route(cells, pair, site, fclk, byte, half):
+    if pair == "CLK":
         name, pclk, primitive, outmode, sinks = "forwarded.serializer", half, "OSER4", "ODDRX2", ("CLK0",)
     else:
-        path = "stock_clock.forwarded" if pair == "CLK" else pair.lower()
-        name, pclk, primitive, outmode, sinks = f"{path}.serializer", byte, "OSER8", "ODDRX4", ("CLK0", "CLK1")
+        name, pclk, primitive, outmode, sinks = f"{pair.lower()}.serializer", byte, "OSER8", "ODDRX4", ("CLK0", "CLK1")
     serializer = cells[name]
     conn = serializer["connections"]
     require(serializer["type"] == primitive
@@ -100,10 +91,7 @@ def verify_serial_route(cells, pair, site, fclk, byte, half, *, clock_oser8=Fals
                 f"{pair}: falta IOLOGIC auxiliar del OSER8")
 
 
-def verify_route(top, db, variant, *, clock_taps=32):
-    require(variant in {"direct", "delay", "data-only", "oser8"}, "Variante de PHY desconocida")
-    data_only = variant == "data-only"
-    clock_oser8 = variant == "oser8"
+def verify_route(top, db, *, clock_taps=32):
     cells, nets = top["cells"], top["netnames"]
     require(top["settings"]["packer.partno"] == DEVICE, "Dispositivo enrutado incorrecto")
     package, device, _ = db.packages[DEVICE]
@@ -111,49 +99,33 @@ def verify_route(top, db, variant, *, clock_taps=32):
     pads = {}
 
     fclk, byte = (nets[name] for name in ("CLK_HS", "CLK_BYTE"))
-    half = None if data_only or clock_oser8 else nets["forwarded.PCLK_110"]
-    clk_fwd = nets["CLK_HS_FWD"] if clock_oser8 else fclk
-    pll_cell = cells["clocks.pll"]
-    pll = pll_cell["connections"]
+    half = nets["forwarded.PCLK_110"]
+    pll = cells["clocks.pll"]["connections"]
     require(pll["CLKOUT"] == fclk["bits"] and pll["CLKOUTD"] == byte["bits"],
             "Fuentes de reloj incorrectas")
-    if data_only:
-        require(not any(c["type"] in {"OSER4", "CLKDIV", "IODELAY"} for c in cells.values()),
-                "DATA_ONLY conserva un generador de CLK externo")
-    elif clock_oser8:
-        require(pll["CLKOUTP"] == clk_fwd["bits"] != fclk["bits"]
-                and not any(c["type"] in {"OSER4", "CLKDIV", "IODELAY"} for c in cells.values()),
-                "CLK debe usar CLKOUTP en OSER8 y conservar CLKOUT para D0/D1")
-        require(pll_cell["parameters"]["PSDA_SEL"].strip() == "0111"
-                and pll_cell["parameters"]["DUTYDA_SEL"].strip() == "0101",
-                "CLKOUTP no conserva la fase y el ciclo útil del PLL de referencia")
-    else:
-        divider = cells["forwarded.divider"]
-        require(divider["type"] == "CLKDIV" and divider["parameters"]["DIV_MODE"] == "2"
-                and divider["connections"]["HCLKIN"] == fclk["bits"]
-                and divider["connections"]["CLKOUT"] == half["bits"],
-                "Divisor de CLK incorrecto")
+    divider = cells["forwarded.divider"]
+    require(divider["type"] == "CLKDIV" and divider["parameters"]["DIV_MODE"] == "2"
+            and divider["connections"]["HCLKIN"] == fclk["bits"]
+            and divider["connections"]["CLKOUT"] == half["bits"],
+            "Divisor de CLK incorrecto")
 
     for pair, branches in PINOUT.items():
         group = "clk" if pair == "CLK" else "dat"
         for bank, numbers in enumerate(branches):
             branch = ("LP", "HS")[bank]
-            isolated = data_only and pair == "CLK" and branch == "HS"
-            oen = None if isolated else (
-                nets["ISO"] if data_only and pair == "CLK" and branch == "LP"
-                else nets[f"pads.oen_{branch.lower()}_{group}"])
+            oen = nets[f"pads.oen_{branch.lower()}_{group}"]
             for side, number in zip("PN", numbers):
                 port = f"{branch}_{pair}_{side}"
                 bits = top["ports"][port]["bits"]
                 pad, = (cell for cell in cells.values()
                         if cell["type"] in {"TBUF", "IOBUF", "TLVDS_TBUF", "OBUF"}
-                        and cell["connections"].get("IO" if isolated else "O") == bits)
+                        and cell["connections"].get("O") == bits)
                 pin_name = pins[str(number)][0]
                 bel, row, col, polarity = expected_bel(db, pin_name)
                 params, attrs, conn = pad["parameters"], pad["attributes"], pad["connections"]
                 require(attrs["NEXTPNR_BEL"] == bel and db.pin_bank[pin_name] == bank,
                         f"{port}: pin, BEL o banco incorrecto")
-                standard = "LVCMOS25" if isolated else ("LVCMOS12", "LVDS25")[bank]
+                standard = ("LVCMOS12", "LVDS25")[bank]
                 require(io_attribute(pad, "IO_TYPE") == standard
                         and io_attribute(pad, "PULL_MODE") == "NONE",
                         f"{port}: estándar o pulls incorrectos")
@@ -162,9 +134,6 @@ def verify_route(top, db, variant, *, clock_taps=32):
                 pads[key] = (port, number, bank)
                 site = bel.split("/")[0]
 
-                if isolated:
-                    verify_isolated_clock_pad(pad, nets["$PACKER_VCC"]["bits"])
-                    continue
                 if branch == "HS":
                     require(params.get("DIFF_TYPE") == "TLVDS_TBUF" and params.get("DIFF") == side
                             and polarity == ("A" if side == "P" else "B"),
@@ -174,15 +143,11 @@ def verify_route(top, db, variant, *, clock_taps=32):
                         continue
                     require(int(params["IOLOGIC_IOB"], 2) == 1 and not conn["I"],
                             f"{port}: el diferencial no recibe la señal serial por IOLOGIC local")
-                    verify_serial_route(cells, pair, site, clk_fwd if pair == "CLK" else fclk, byte, half,
-                                        clock_oser8=clock_oser8)
+                    verify_serial_route(cells, pair, site, fclk, byte, half)
                 else:
                     require(pad["type"] == "TBUF" and io_attribute(pad, "DRIVE") == "8"
                             and io_attribute(pad, "SLEW_RATE") == "FAST",
                              f"{port}: no es el TBUF LP solicitado")
-                    if data_only and pair == "CLK":
-                        require(conn["I"] == nets["DATA_ONLY_LP_CLK"]["bits"],
-                                f"{port}: LP_CLK no viene del registro 11→00")
 
                 oe_wire = db[row, col].bels[f"IOB{polarity}"].portmap["OE"]
                 require(conn["OEN"] == oen["bits"] and params.get("NET_OEN") == "NET"
@@ -194,25 +159,18 @@ def verify_route(top, db, variant, *, clock_taps=32):
     constants = {"0": 0, "1": 1, nets["$PACKER_GND"]["bits"][0]: 0,
                  nets["$PACKER_VCC"]["bits"][0]: 1}
     outputs = set()
-    names = ("oen_lp_dat", "oen_lp_clk", "oen_hs_dat") if data_only else (
-        "oen_lp_dat", "oen_lp_clk", "oen_hs_dat", "oen_hs_clk")
+    names = ("oen_lp_dat", "oen_lp_clk", "oen_hs_dat", "oen_hs_clk")
     for name in names:
-        oen = iso if data_only and name == "oen_lp_clk" else nets[f"pads.{name}"]["bits"]
-        if data_only and name == "oen_lp_clk":
-            require(oen == iso, "DATA_ONLY: LP_CLK no se aísla directamente con ISO")
-            outputs.update(oen)
-            continue
+        oen = nets[f"pads.{name}"]["bits"]
         require(iso_dominates_oen(oen[0], iso[0], luts, constants),
                 f"{name}: ISO no domina el OEN activo en bajo")
         outputs.update(oen)
     require(len(outputs) == len(names), "Se fusionaron OEN de grupos distintos")
 
-    if not data_only and not clock_oser8:
-        forwarded = cells["forwarded.serializer"]
-        require((forwarded["attributes"].get("IODELAY"),
-                 int(forwarded["parameters"].get("C_STATIC_DLY", "0"), 2))
-                == (("OUT", clock_taps) if variant == "delay" else (None, 0)),
-                "Configuración inesperada del IODELAY de CLK")
+    forwarded = cells["forwarded.serializer"]
+    require((forwarded["attributes"].get("IODELAY"),
+             int(forwarded["parameters"].get("C_STATIC_DLY", "0"), 2)) == ("OUT", clock_taps),
+            "Configuración inesperada del IODELAY de CLK")
     return pads
 
 
@@ -241,7 +199,7 @@ def serialize_checked(result, output):
             "checker_sha256": sha256(Path(__file__).read_bytes()).hexdigest()}
 
 
-def audit_fuses(path, pads, provenance, *, board_pads=None, output=None, data_only=False):
+def audit_fuses(path, pads, provenance, *, board_pads=None, output=None):
     """Comprueba atributos y fusibles seleccionados por el codificador adaptado."""
     require(len(pads) == 12, "Auditoría incompleta: se requieren los doce pads del PHY")
     board_pads = board_pads or {}
@@ -254,7 +212,7 @@ def audit_fuses(path, pads, provenance, *, board_pads=None, output=None, data_on
     observations, bank_choices, bank_io_choices = {}, {}, {}
     get_fuses = pack.get_longval_fuses
     get_bank_fuses, get_bank_io_fuses = pack.get_bank_fuses, pack.get_bank_io_fuses
-    place, adapted_sha256 = mixed_place(data_only=data_only)
+    place, adapted_sha256 = mixed_place()
 
     def observe(db, tile_type, attributes, table):
         bits = get_fuses(db, tile_type, attributes, table)
@@ -311,7 +269,7 @@ def audit_fuses(path, pads, provenance, *, board_pads=None, output=None, data_on
             "Auditoría incompleta: faltan pads, bancos o el mapa anterior a serialización")
 
     report = {"bitstream_written": False, "electrical_validation": "NOT_MEASURED",
-              "phy_variant": "data-only" if data_only else "forwarded-clock",
+              "phy_variant": "forwarded-clock",
               "routed_json_sha256": sha256(path.read_bytes()).hexdigest(),
               "adapted_place_sha256": adapted_sha256,
               **provenance, "pads": {}, "banks": {}, "errors": []}
@@ -329,11 +287,6 @@ def audit_fuses(path, pads, provenance, *, board_pads=None, output=None, data_on
             "LVDS_OUT": ("OFF", "ON")[bank],
         }
         expected.update({"DIFFRESISTOR": "OFF"} if bank else {"DRIVE": "8", "SLEWRATE": "FAST"})
-        if data_only and port.startswith("HS_CLK_"):
-            # IOBUF LVCMOS25: apagado estático, NO transmisor LVDS ni GPIO activo.
-            expected = {"IO_TYPE": "LVCMOS25", "BANK_VCCIO": "2.5",
-                        "PULLMODE": "NONE", "OPENDRAIN": "OFF",
-                        "LVDS_OUT": "OFF", "ODMUX_1": "0"}
         present = bool(bits) and fuses_present(result["tilemap"][key[:2]], bits)
         report["pads"][port] = {"pin": number, "attributes": attrs,
                                 "selected_fuse_count": len(bits), "selected_fuses_present": present}
@@ -376,7 +329,6 @@ def audit_fuses(path, pads, provenance, *, board_pads=None, output=None, data_on
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
-    parser.add_argument("variant", choices=("direct", "delay"))
     parser.add_argument("--fuses", action="store_true")
     parser.add_argument("--phy-prefix", default="")
     args = parser.parse_args()
@@ -386,8 +338,8 @@ def main():
         for key in ("cells", "netnames"):
             top[key] = {name.removeprefix(args.phy_prefix): entry for name, entry in top[key].items()}
     db, _, provenance = load_reference()
-    pads = verify_route(top, db, args.variant)
-    print(f"PASS {args.variant}: 6 TBUF, 3 TLVDS_TBUF, Q0 locales, OEN dinámicos e ISO", flush=True)
+    pads = verify_route(top, db)
+    print("PASS: 6 TBUF, 3 TLVDS_TBUF, Q0 locales, OEN dinámicos e ISO", flush=True)
     if args.fuses:
         report = audit_fuses(path, pads, provenance)
         target = args.build / "fuse_review.json"
@@ -395,9 +347,9 @@ def main():
         if report["errors"]:
             for error in report["errors"]:
                 print(error, file=sys.stderr)
-            print(f"FAIL {args.variant} fusibles: {target}", file=sys.stderr)
+            print(f"FAIL fusibles: {target}", file=sys.stderr)
             return 1
-        print(f"PASS {args.variant} fusibles: {target}")
+        print(f"PASS fusibles: {target}")
     return 0
 
 

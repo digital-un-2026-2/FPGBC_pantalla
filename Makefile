@@ -48,7 +48,7 @@ $(TOP).json: $(TOP).v $(TOP).ys $(ROM)
 	@echo "Síntesis: $(HW)/synth.log"
 	cd "$(HW)" && $(YOSYS) -Q -q -l synth.log -s "$(@F:.json=.ys)"
 
-$(TOP).sdc: constraints/fpgbc_white.sdc
+$(TOP).sdc: constraints/fpgbc.sdc
 	@mkdir -p "$(@D)"
 	cp "$<" "$@"
 

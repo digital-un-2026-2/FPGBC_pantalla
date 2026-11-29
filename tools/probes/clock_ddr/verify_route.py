@@ -11,7 +11,7 @@ def require(condition, message):
         raise SystemExit(f"Error en la sonda CLOCK_DDR: {message}")
 
 
-def verify(build, variant):
+def verify(build):
     (module,) = json.loads((build / "probe_routed.json").read_text())["modules"].values()
     cells, nets = module["cells"], module["netnames"]
     log = (build / "probe.log").read_text()
@@ -89,18 +89,14 @@ def verify(build, variant):
         require(not ser["connections"]["Q0"], f"quedó una red ordinaria en el Q0 de {name}")
 
     ser = cells["forwarded.serializer"]
-    if variant == "delay":
-        require(ser["attributes"].get("IODELAY") == "OUT"
-                and int(ser["parameters"].get("C_STATIC_DLY", "0"), 2) == 32,
-                "IODELAY no quedó integrado con el valor de prueba")
-    else:
-        require("IODELAY" not in ser["attributes"], "se esperaba Q0 directo")
-    print(f"PASS {variant}: D0/D1/CLK juntos, FCLK y PCLK dedicados, salida local e ISO a OEN")
+    require(ser["attributes"].get("IODELAY") == "OUT"
+            and int(ser["parameters"].get("C_STATIC_DLY", "0"), 2) == 32,
+            "IODELAY no quedó integrado con el valor de prueba")
+    print("PASS: D0/D1/CLK juntos, FCLK y PCLK dedicados, salida local e ISO a OEN")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
-    parser.add_argument("variant", choices=("direct", "delay"))
     args = parser.parse_args()
-    verify(args.build, args.variant)
+    verify(args.build)

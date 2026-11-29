@@ -109,7 +109,7 @@ def main():
     }
     for expected, actual in (("CLK_BYTE", "clk_byte"), ("ISO", "iso")):
         phy_view["netnames"][expected] = top["netnames"][actual]
-    pads = verify_route(phy_view, db, "delay", clock_taps=32)
+    pads = verify_route(phy_view, db, clock_taps=32)
     provenance["clock_delay_taps"] = 32
     print("PASS TOP: pines, relojes dedicados, serializadores locales y OEN dominados por ISO")
 
