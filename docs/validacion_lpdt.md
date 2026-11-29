@@ -32,21 +32,18 @@ En `MIPI_DSI.kvdat`:
   Escape corta en D0 a 482,26124 ms. Esta última **no contiene un paquete
   DSI con selector `87`** y no se cuenta entre los 18 comandos.
 
-El RTL actual mantiene D1/CLK en LP11 una vez habilitado y no reproduce
+El transmisor de esta iteración mantenía D1/CLK en LP11 una vez habilitado y no reproducía
 esa actividad previa. Su espera inicial tampoco reproduce los tiempos
 absolutos del archivo. Por tanto, coincidencia de los 18 paquetes **no**
 significa coincidencia de todo el arranque de los seis canales.
 No copiar automáticamente los pulsos breves observados como si fueran
 comandos adicionales.
 
-## Iteraciones
+## Procedimiento de captura
 
-1. Exportar la variante activa del top `fpgbc_lp_init`, que integra
-   secuenciador, ROM de comandos/descriptores, motor LPDT y PHY LP.
-   Usar una carpeta nueva por iteración; no reutilizar bitstreams antiguos.
-2. Sintetizar y enrutar a 40 MHz. Auditar netlist, pads y fusibles.
-   Empaquetar solamente con `scripts/pack_lp_checked.py`.
-   Estas comprobaciones no son una medida eléctrica ni programan la placa.
+1. Usar una carpeta nueva por iteración; no reutilizar bitstreams antiguos.
+2. Para el enlace vigente, usar `make test`, `make bitstream` y `make audit`
+   desde la raíz. Estas comprobaciones no son una medida eléctrica ni programan la placa.
 3. Revisar las condiciones de carga de [hardware](hardware.md).
    Acordar el procedimiento de programación antes de conectar/cargar;
    no escribir flash como parte automática del flujo.
@@ -78,21 +75,22 @@ comandos adicionales.
   ventana de comandos; no basta con decodificar D0.
 - **Arranque previo:** comparar por separado la actividad anterior al primer
   comando y el retardo de arranque. No ocultar estas diferencias al alinear.
-- **Final:** mantenerse en LP11; no reproducir la actividad posterior de vídeo.
+- **Final:** confirmar la vuelta a LP11. En las iteraciones solo LP se
+  mantenía el reposo; en el enlace vigente, analizar el vídeo por separado.
 
 Una simulación correcta, síntesis sin errores o bitstream generado no
 constituyen aprobación de la salida física. La validación queda pendiente
 hasta disponer de la nueva captura de los seis canales.
 
-## Primera iteración offline
+## Resultados históricos de la primera iteración offline
 
 Directorio: `build/lpdt_iteration_01/`, variante activa `--enable-lp`.
 
 - Comparación de las dos capturas y ROM: 18 paquetes / 204 bytes DSI iguales.
 - Simulación del top: tres pruebas correctas, incluidos paquetes desde pads,
   pausas completas, abortos y variante aislada.
-- Síntesis Yosys: terminada; `check` informa cero problemas. Advierte sobre
-  `reg z` asignado mediante `assign` en `motor_lpdt/src/comp.v`.
+- Síntesis Yosys: terminada; `check` informó cero problemas. Advirtió sobre
+  `reg z` asignado mediante `assign` en el comparador del motor retirado.
 - Place-and-route: terminado, pasa a 40 MHz; Fmax interna informada
   **88,54 MHz**, sin validación temporal externa.
 - Auditorías de netlist sintetizada/enrutada y mapa de E/S: correctas;

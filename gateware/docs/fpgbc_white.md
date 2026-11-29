@@ -40,8 +40,7 @@ contador recorre 40 000 ciclos con el PWM alto durante 20 000 (1 kHz, 50 %).
 Pines FPGA: reloj 11; botón 120, activo bajo con pull-up; EN 46 y PWM 47.
 El botón usa **LVCMOS25** en este target: comparte el banco 1 con las
 salidas HS y sigue la sonda y el adaptador mixto. Es el reset de la FPGA.
-La plataforma del target LP conserva LVCMOS33 en ese pin. Verificar en
-placa el nivel de la entrada y su pull-up. Los doce pines DSI y su red
+Verificar en placa el nivel de la entrada y su pull-up. Los doce pines DSI y su red
 externa se describen en [hardware](../../docs/hardware.md). Para EN/PWM,
 LVCMOS33 y activo alto son candidatos: quedan por confirmar VCCIO5,
 umbrales, polaridades y estado mientras se configura la FPGA.

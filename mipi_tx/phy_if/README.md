@@ -2,7 +2,9 @@
 
 [Datapath editable](docs/PHY_IF.drawio). `OUT_SEL`, `LP_MUX` y `HS_MUX`
 son combinacionales. Las salidas usan dos instancias de
-[`reg_0`](../../motor_lpdt/src/reg_0.v) con carga en cada `negedge CLK_BYTE`.
+[`reg_0`](../src/reg_0.v), compartido con `LP_TX`, con carga en cada
+`negedge CLK_BYTE`. Su banco aislado se ejecuta con
+`pixi run --locked make -C mipi_tx test-reg`.
 No hay FSM, control de drivers ni lógica del PHY físico.
 
 ## Selección y reset

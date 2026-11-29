@@ -59,8 +59,7 @@ reset ni se reanuda una transacción abortada.
 
 ## Control por estado
 
-Las transiciones se deciden dentro del bloque de ↑, como en
-[`phy_control.v`](../../motor_phy/src/phy_control.v); no hay bloque
+Las transiciones se deciden dentro del bloque de ↑; no hay bloque
 combinacional de `next_state`. Las salidas son combinacionales, con
 valores por defecto: `SEL_OUT=00`, `LP_FORCE=11`, y los demás controles
 en 0. Un estado inválido conserva esos valores y vuelve a `LINE_WAIT`

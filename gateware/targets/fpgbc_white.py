@@ -5,8 +5,11 @@ from pathlib import Path
 
 from migen import ClockDomain, Constant, Instance, Module, Signal
 
-from gateware.cores.lp_init import ROOT
 from gateware.platforms.fpgbc import Platform
+
+
+ROOT = Path(__file__).resolve().parents[2]
+REG_0 = ROOT / "mipi_tx/src/reg_0.v"
 
 
 class FPGBCWhiteTarget(Module):
@@ -215,8 +218,10 @@ def main():
     for pattern in ("phy/src/*.v", "phy/*/src/*.v", "mipi_tx/src/*.v",
                     "mipi_tx/*/src/*.v", "init_sequencer/src/*.v", "video_source/src/*.v"):
         for source in sorted(ROOT.glob(pattern)):
-            platform.add_source(source)
-    platform.add_source(ROOT / "motor_lpdt/src/reg_0.v")
+            if source != REG_0:
+                platform.add_source(source)
+    # Conservar la posición de reg_0 en el orden de síntesis.
+    platform.add_source(REG_0)
     platform.add_source(ROOT / "gateware/cores/fpgbc_white_control.v")
     if args.panel_startup:
         platform.add_source(ROOT / "gateware/cores/panel_startup.v")

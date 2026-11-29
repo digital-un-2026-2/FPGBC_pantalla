@@ -1,7 +1,7 @@
 [workspace]
 name = "fpgbc-pantalla"
 version = "0.1.0"
-description = "Entorno de FPGA, LiteX y simulación del motor LPDT"
+description = "Entorno de FPGA, LiteX y simulación del enlace MIPI DSI"
 channels = ["conda-forge", "litex-hub"]
 platforms = ["linux-64"]
 preview = ["pixi-build"]
@@ -35,9 +35,8 @@ pythondata-cpu-vexriscv = { git = "https://github.com/litex-hub/pythondata-cpu-v
 
 [tasks]
 test = "make test"
-test-init = "make -C secuenciador_init test-all"
-test-phy = "make -C motor_phy test-all"
-test-gateware = "python -m unittest gateware.tests.test_lp_target gateware.tests.test_review_io gateware.tests.test_review_fuses gateware.tests.test_frame_pack -v"
+test-init = "make -C init_sequencer test"
+test-gateware = "python -m unittest discover -s gateware/tests -v"
 test-captures = "python -m unittest discover -s scripts -p 'test_*.py' -v"
 sim = "make sim"
 wave = "make wave"

@@ -43,7 +43,7 @@ DATA_ONLY_SDC := $(ROOT)/gateware/targets/fpgbc_data_only.sdc
 TOP := fpgbc_white
 RTL := $(wildcard $(PHY)/src/*.v $(PHY)/*/src/*.v $(MIPI)/src/*.v $(MIPI)/*/src/*.v \
 	$(ROOT)/init_sequencer/src/*.v $(ROOT)/video_source/src/*.v) \
-	$(ROOT)/motor_lpdt/src/reg_0.v $(ROOT)/gateware/cores/fpgbc_white_control.v \
+	$(ROOT)/gateware/cores/fpgbc_white_control.v \
 	$(ROOT)/gateware/cores/panel_startup.v
 MODELS := $(PHY)/clock_gen/TB/rpll_model.v $(PHY)/clock_ddr/TB/primitives_model.v \
 	$(PHY)/hs_serializer/TB/oser8_model.v $(PHY)/dphy_pads/TB/primitives_model.v \

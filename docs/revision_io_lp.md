@@ -1,5 +1,8 @@
 # Revisión previa a placa: E/S LP
 
+Resultados del transmisor autónomo LP retirado. Para auditar el enlace
+vigente se usa `make audit` desde la raíz.
+
 Estado: **solo revisión offline; no autoriza cargar la FPGA**.
 No hay medición disponible en esta etapa. No se cambian resistencias ni
 alimentaciones. Se fijan explícitamente DRIVE=8 y FAST, conservando el
@@ -95,8 +98,8 @@ funcionalidad de recepción.
 
 Se encontró además un defecto en el seguimiento de pads usados: el packer
 instalado deja vacío `_banks[bank].bels` y vuelve a procesar esos pads en
-su bucle de pines no utilizados. `scripts/pack_lp_checked.py` corrige el
-registro en memoria y exige que cada pad esperado se codifique una sola vez.
+su bucle de pines no utilizados. El empaquetador de la iteración corregía el
+registro en memoria y exigía que cada pad esperado se codificara una sola vez.
 No se modifica el paquete instalado.
 
 La auditoría captura los atributos reales entregados al codificador y
@@ -106,18 +109,14 @@ tratamiento de constantes. Para HS exige `ODMUX_1=0`, `LVDS_OUT=OFF`,
 puede devolver nombres de estándares/drive ambiguos; no se usa esa
 decodificación para afirmar una equivalencia eléctrica.
 
-## Auditor reproducible
+## Auditoría de la iteración LP
 
-Con el JSON de revisión ya enrutado:
+Para revisar un JSON enrutado conservado de esa iteración, se pueden invocar
+los módulos `gateware.tests.review_io` y `gateware.tests.review_fuses`.
+Las pruebas Python, incluidas las de ambos módulos, se ejecutan con:
 
 ```sh
-pixi run python -m gateware.tests.review_io \
-  build/fpgbc_lp_gpio_review/fpgbc_lp_init_routed.json
-
-pixi run python -m gateware.tests.review_fuses \
-  build/fpgbc_lp_gpio_review/fpgbc_lp_init_routed.json
-
-pixi run python -m unittest gateware.tests.test_review_io gateware.tests.test_review_fuses -v
+pixi run --locked test-gateware
 ```
 
 El auditor solo lee archivos: contrasta pin/BEL/banco, estándar, pulls y

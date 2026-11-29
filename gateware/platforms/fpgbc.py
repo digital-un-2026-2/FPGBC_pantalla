@@ -18,7 +18,7 @@ _io = [
         IOStandard("LVCMOS33"),
     ),
     # DSI: números de pin de FPGA, NO contactos del conector LCD.
-    # Orden de los bits en p/n: 0 = D0, 1 = D1, 2 = CLK (como motor_phy).
+    # Orden de los bits en p/n: 0 = D0, 1 = D1, 2 = CLK.
     # Cada rama LP se une al conductor del panel mediante 100 ohmios;
     # la rama HS llega al mismo conductor directamente. Ver docs/hardware.md.
     #

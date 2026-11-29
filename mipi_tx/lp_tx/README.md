@@ -4,7 +4,7 @@
 Transmite un paquete LPDT por D0. La arquitectura de referencia es la de
 `MIPI_TX_componentes.pdf` y `MIPI_TX_bloques.pdf` de `digital_UN`; las
 entradas BYTE/WAIT siguen `INIT_MEM_ROM.md`. Los flancos acordados se
-describen abajo. El módulo todavía no está conectado al TOP.
+describen abajo.
 
 ## Interfaz
 
@@ -30,9 +30,12 @@ Las esperas de 7/9/65 ms quedan en `INIT_SEQUENCER`. `INIT_READY` e
 
 ## Funcionamiento
 
+Referencias del transporte LPDT: [MIPI D-PHY](https://www.mipi.org/specifications/d-phy)
+y [ST AN4860](https://www.st.com/resource/en/application_note/an4860-introduction-to-dsi-host-on-stm32-mcus-and-mpus-embedded-software-solution-stmicroelectronics.pdf).
+
 - `STEP_SEQ` pasa de `IDLE` por `ENTRY → CMD → DATA → EXIT` y vuelve a
   `IDLE`. Las transiciones son secuenciales y el control se decodifica
-  con valores por defecto, según [`phy_control.v`](../../motor_phy/src/phy_control.v).
+  con valores por defecto.
 - Desde LP11, `ENTRY` publica `10 → 00 → 01 → 00`. `BYTE_SEL` elige
   `0x87` solo en `CMD`; en `DATA` toma los bytes exactos de la ROM, incluido
   cualquier `0x87` que sea dato. No hay contador de bytes ni recálculo de ECC/CRC.
@@ -51,8 +54,7 @@ Las esperas de 7/9/65 ms quedan en `INIT_SEQUENCER`. `INIT_READY` e
 - `STEP_SEQ` solo decide el cierre en el ↑ anterior a la marca que
   empezaría otro byte (`TICK` y `MARK0`). Un `INIT_LAST=1` mientras se
   emite el byte actual no altera `SHIFT_REG` ni lo trunca. Tras su último
-  espacio, `EXIT` publica `10 → 11`, como en el
-  [motor LPDT de referencia](../../motor_lpdt/docs/lpdt.md#transacción-inicial).
+  espacio, `EXIT` publica `10 → 11`.
 - `RST_BYTE` aborta sin emitir `INIT_NEXT` ni `LP_DONE`. Lleva la FSM a
   `IDLE` en ↑ y el par D0 a LP11 en ↓, además de limpiar los registros
   de datos y fase. Tras liberar reset se requiere un nuevo `LP_START`.

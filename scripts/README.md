@@ -4,7 +4,6 @@
 |---|---|
 | `compare_lp_captures.py` | Compara bytes, estados, tiempos y actividad previa de las capturas LP |
 | `kvdat_lp.py` | Lee el formato Kingst observado y combina los estados P/N |
-| `pack_lp_checked.py` | Ejecuta el empaquetador con auditoría de pads y fusibles |
 | `test_compare_lp_captures.py` | Pruebas sintéticas del lector y el comparador |
 
 ## Comparar capturas
@@ -30,9 +29,3 @@ El comparador exige 18 paquetes LPDT y conserva la actividad anterior y los
 escapes sin carga por separado. Compara los bytes entre capturas; no certifica
 los niveles analógicos ni decodifica vídeo HS. Las pruebas no necesitan
 capturas reales ni paquetes adicionales de Python.
-
-## Empaquetado
-
-`pack_lp_checked.py` se integra en el script generado por el
-[target LP](../gateware/README.md). Sin `-o`, audita sin escribir bitstream;
-con `-o`, solo serializa si pasan los controles. No programa dispositivos.

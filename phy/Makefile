@@ -12,8 +12,10 @@ MIPI = ../mipi_tx
 INIT = ../init_sequencer
 INIT_HEX = $(abspath $(INIT)/src/init_mem.hex)
 ROM = ../build/init_sequencer/init_mem_table.vh
-RTL = $(wildcard src/*.v */src/*.v $(MIPI)/src/*.v $(MIPI)/*/src/*.v \
-	$(INIT)/src/*.v ../video_source/src/*.v) ../motor_lpdt/src/reg_0.v
+REG_0 = $(MIPI)/src/reg_0.v
+# Conservar la posición de reg_0 en la síntesis de la sonda.
+RTL = $(filter-out $(REG_0),$(wildcard src/*.v */src/*.v $(MIPI)/src/*.v $(MIPI)/*/src/*.v \
+	$(INIT)/src/*.v ../video_source/src/*.v)) $(REG_0)
 PLL_MODEL = clock_gen/TB/rpll_model.v
 LOCAL_IO = clock_ddr/TB/primitives_model.v hs_serializer/TB/oser8_model.v dphy_pads/TB/primitives_model.v
 ifdef GOWIN_SIM

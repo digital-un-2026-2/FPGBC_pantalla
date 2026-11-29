@@ -1,6 +1,7 @@
 # INIT_SEQUENCER — inicialización desde ROM
 
 [Diagrama editable: Flujo, Datapath y FSM](docs/INIT_SEQUENCER.drawio).
+[Referencias de los comandos del panel](docs/referencias.md).
 El módulo agrupa `CTRL`, `A_COUNT`, `D_COUNT` e `INIT_MEM` como bloques
 separados, fuera de `MIPI_TX`. El diseño de inicio anterior sirve de
 referencia visual; el handshake sigue los flancos acordados en

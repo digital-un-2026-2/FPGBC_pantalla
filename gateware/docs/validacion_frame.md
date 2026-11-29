@@ -86,16 +86,14 @@ El log definitivo es `build/fpgbc_frame_1168/test_full.log`.
 
 Regresiones ya completadas:
 
-- `pixi run --locked test`, `test-init`, `test-phy`: PASS de las tres
-  suites LP heredadas, sin modificar su RTL.
+- Las tres suites LP de la implementación retirada pasaron sin modificar su RTL.
 - `make -C mipi_tx test`: PASS, ambos perfiles del modo anterior.
 - `make -C mipi_tx/hs_packer test`: PASS del datapath RGB original.
 - `make -C mipi_tx/link_fsm test`: PASS de admisión, prioridad LP,
   drenaje/trail, periodo y reset del modo anterior.
 - `make -C video_source test`: PASS, ambos perfiles.
 - `make -C mipi_tx/frame_timing test`: PASS, dos perfiles y reset.
-- 30 pruebas Python (`test_frame_pack`, `test_lp_target`,
-  `test_review_io`, `test_review_fuses`): PASS. Incluyen rechazo de
+- 30 pruebas Python en la revisión original: PASS. Incluyen rechazo de
   bitmap alterado, forma distinta, BSRAM y archivos preexistentes.
 - Siete pruebas de capturas sintéticas: PASS, sin cambiar capturas.
 - Fuentes Draw.io de flujo, datapath y TOP exportadas a PNG y

@@ -177,7 +177,7 @@ de ambas mitades A/B en Apicula, conserva el registro de pads usados
 y se detiene antes de serializar. Contrasta los fusibles seleccionados,
 incluidos `LVDS_OUT=ON`, `TRIMUX_PADDT=SIG` y `TO=SIG` en HS. Reportes:
 `build/dphy_pads/{direct,delay}/fuse_review.json`. Es una comprobación
-distinta de la [auditoría LP](../../docs/revision_io_lp.md), que exige
+distinta de la [auditoría de la iteración LP](../../docs/revision_io_lp.md), que exigía
 `LVDS_OUT=OFF` para la rama HS aislada.
 
 **Resultado:** con nextpnr 0.11.1 y el [adaptador de Apicula 0.32](tools/apicula_mixed.py)

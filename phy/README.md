@@ -9,8 +9,7 @@ dos carriles de 440 Mbit/s y 1166 ciclos por línea. Configuración de
 `MIPI_TX`: `LP_DIV=6`, `T_CLK_START=27`, `T_LPX/PREP/ZERO/TRAIL=4/3/7/4`,
 `C_LINE=1166`. El TOP `phy` recibe `RESET` de PLL y `RST_BYTE` por separado.
 [`PHY_SUPERVISOR`](phy_supervisor/README.md) puede suministrar ambos resets
-desde una base de tiempo independiente. El target LP de LiteX conserva su
-propia inicialización y sus pads HS aislados.
+desde una base de tiempo independiente.
 
 ## Simulación
 
@@ -82,8 +81,7 @@ seis `DRIVE=UNKNOWN`, seis `BANK_VCCIO=1.2` en los pads HS y uno en
 el banco 1. Los informes quedan en
 `build/phy/{direct,delay}/fuse_review.json`, con los hashes del JSON,
 la base del dispositivo y el codificador original y adaptado. Son
-resultados de empaquetado en memoria. La auditoría del target LP
-sigue usando el codificador original, también para backlight.
+resultados de empaquetado en memoria.
 
 El [TOP de FPGBC](../gateware/docs/fpgbc_white.md) conecta supervisor,
 backlight y blanco fijo. `ISO` se expone para apagar el backlight si el
