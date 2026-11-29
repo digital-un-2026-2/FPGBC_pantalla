@@ -1,10 +1,10 @@
 # Arquitectura del transmisor
 
-[Inicio](../README.md) · [Temporización y protocolo](temporizacion_dsi.md)
+[Inicio](../README.md) · [Temporización y protocolo](temporizacion_dsi.md) · [Hardware](hardware.md)
 
 El [top `fpgbc`](../gateware/targets/fpgbc.py) conecta los bloques Verilog
 mediante instancias Migen. El
-[diagrama general editable](diagrams/fpgbc.drawio) muestra los caminos de
+[diagrama general](diagrams/system/FPGBC_TOP.pdf) muestra los caminos de
 datos, las peticiones del enlace y los controles de placa. Se conserva la
 división de la [arquitectura académica](https://github.com/cicamargoba/digital_UN/tree/main/basic_circuits/test_peripherals/rtl/cores/MIPI_LCD/Docs):
 ROM y fuente de vídeo externas a `mipi_tx`; dentro del transmisor,
@@ -14,8 +14,36 @@ de placa añade el encuadre en `link_fsm` y concreta el PHY en primitivas Gowin.
 El dominio principal es `CLK_BYTE`. Las FSM de transmisión toman decisiones
 en ↑ y sus contadores de fase y registros de datos se actualizan en ↓.
 Un consumidor en ↓ toma el dato estable **antes** de ese flanco. `RST_BYTE`
-debe cubrir ambos flancos en los bloques síncronos; `RESET` reinicia la PLL
-e `ISO` gobierna el aislamiento de pads.
+debe cubrir ambos flancos en los bloques síncronos y también participa en el
+reset asíncrono del serializador. `RESET` reinicia la PLL e `ISO` aísla los pads.
+
+## Diagramas del diseño vigente
+
+Las fuentes editables y los PDF contienen las mismas páginas en el mismo orden.
+Convenciones de los [diagramas de digital_UN](https://github.com/cicamargoba/digital_UN/tree/main/basic_circuits/test_peripherals/rtl/cores/MIPI_LCD/Docs):
+trazo fino para 1 bit, grueso para buses. En los diagramas con terminales,
+un nombre y color repetidos identifican la misma red en la página.
+
+| Subsistema | Módulo y vistas | Draw.io | PDF |
+|---|---|---|---|
+| Sistema | `FPGBC_TOP`: conexiones, arranque, vídeo y dominios | [Editable](diagrams/system/FPGBC_TOP.drawio) | [PDF](diagrams/system/FPGBC_TOP.pdf) |
+| Inicialización | `INIT_SEQUENCER`: CTRL, A_COUNT, D_COUNT, ROM, FSM y flujo | [Editable](diagrams/init_sequencer/INIT_SEQUENCER.drawio) | [PDF](diagrams/init_sequencer/INIT_SEQUENCER.pdf) |
+| Fuente de vídeo | `VIDEO_SOURCE`: VIDEO_TIMING, V_COUNT, COLOR_BARS y empaquetado RGB888 | [Editable](diagrams/video_source/VIDEO_SOURCE.drawio) | [PDF](diagrams/video_source/VIDEO_SOURCE.pdf) |
+| Transmisor DSI | `MIPI_TX`: conexiones LP y HS | [Editable](diagrams/mipi_tx/MIPI_TX.drawio) | [PDF](diagrams/mipi_tx/MIPI_TX.pdf) |
+| Transmisor DSI | `LINK_FSM`: arbitraje, temporizador, FSM y flujo | [Editable](diagrams/mipi_tx/LINK_FSM.drawio) | [PDF](diagrams/mipi_tx/LINK_FSM.pdf) |
+| Transmisor DSI | `FRAME_TIMING`: contador, descriptor y secuencia de cuadro | [Editable](diagrams/mipi_tx/FRAME_TIMING.drawio) | [PDF](diagrams/mipi_tx/FRAME_TIMING.pdf) |
+| Transmisor DSI | `LP_TX`: divisor, contador, desplazador, FSM y flujo | [Editable](diagrams/mipi_tx/LP_TX.drawio) | [PDF](diagrams/mipi_tx/LP_TX.pdf) |
+| Transmisor DSI | `HS_PACKER`: prefijo, cabecera, RGB888, CRC16 y EoTp | [Editable](diagrams/mipi_tx/HS_PACKER.drawio) | [PDF](diagrams/mipi_tx/HS_PACKER.pdf) |
+| Transmisor DSI | `PHY_IF`: selección, registros, SoT y temporización de captura | [Editable](diagrams/mipi_tx/PHY_IF.drawio) | [PDF](diagrams/mipi_tx/PHY_IF.pdf) |
+| PHY Gowin | `PHY`: conexiones y selección LP de arranque | [Editable](diagrams/phy/PHY.drawio) | [PDF](diagrams/phy/PHY.pdf) |
+| PHY Gowin | `CLOCK_GEN`: rPLL y frecuencias | [Editable](diagrams/phy/CLOCK_GEN.drawio) | [PDF](diagrams/phy/CLOCK_GEN.pdf) |
+| PHY Gowin | `CLOCK_DDR`: sincronizadores, CLKDIV, OSER4 e IODELAY | [Editable](diagrams/phy/CLOCK_DDR.drawio) | [PDF](diagrams/phy/CLOCK_DDR.pdf) |
+| PHY Gowin | `HS_SERIALIZER`: captura, OSER8 y trail | [Editable](diagrams/phy/HS_SERIALIZER.drawio) | [PDF](diagrams/phy/HS_SERIALIZER.pdf) |
+| PHY Gowin | `PHY_CTRL_GOWIN`: guarda, datapath y las dos FSM | [Editable](diagrams/phy/PHY_CTRL_GOWIN.drawio) | [PDF](diagrams/phy/PHY_CTRL_GOWIN.pdf) |
+| PHY Gowin | `DPHY_PADS`: buffers, polarización y pines | [Editable](diagrams/phy/DPHY_PADS.drawio) | [PDF](diagrams/phy/DPHY_PADS.pdf) |
+| Placa | `PANEL_STARTUP`: cruces de dominio, contadores y FSM | [Editable](diagrams/board/PANEL_STARTUP.drawio) | [PDF](diagrams/board/PANEL_STARTUP.pdf) |
+| Placa | `BOARD_CONTROL`: reset y backlight | [Editable](diagrams/board/BOARD_CONTROL.drawio) | [PDF](diagrams/board/BOARD_CONTROL.pdf) |
+| Placa | `PHY_SUPERVISOR`: vigilancia, FSM, corte y rearme | [Editable](diagrams/board/PHY_SUPERVISOR.drawio) | [PDF](diagrams/board/PHY_SUPERVISOR.pdf) |
 
 ## Fuentes de datos
 
@@ -48,13 +76,13 @@ terminar el payload; el encuadre y las cabeceras se generan en `mipi_tx`.
 ## MIPI_TX — control y datapath DSI
 
 [`mipi_tx`](../rtl/mipi_tx/mipi_tx.v) conecta cuatro bloques sin estado propio.
-El [diagrama interno](diagrams/MIPI_TX.drawio) muestra ambos caminos hacia
+El [diagrama interno](diagrams/mipi_tx/MIPI_TX.pdf) muestra ambos caminos hacia
 `phy_if` y los retornos de control.
 
 | Bloque | Responsabilidad e interfaz |
 |---|---|
 | [`LINK_FSM`](../rtl/mipi_tx/link_fsm/link_fsm.v) | En `LINE_WAIT`, con `READY && LOCK`, admite primero LP si hay `INIT_REQ`; en su defecto admite vídeo si hay `VID_REQ && VID_LINE_RDY`. Inicia `LP_TX` o `HS_PACKER`, selecciona la salida de `PHY_IF` y emite `CLK_REQ`/`HS_REQ`. Un contador reutilizado carga `N−1` en el primer ↓ de cada fase temporizada. `PK_DONE` da paso al drenaje y cierre; el reposo compensa la diferencia entre ráfagas cortas y activas. |
-| [`FRAME_TIMING`](../rtl/mipi_tx/frame_timing/frame_timing.v) | Dentro de `LINK_FSM`. En el ↓ del inicio de `LP01`, `BURST_START` registra el `BURST_KIND` del índice vigente y hace avanzar el contador de línea. El descriptor se conserva durante la ráfaga. Véase el [datapath de encuadre](diagrams/FRAME_TIMING.drawio). |
+| [`FRAME_TIMING`](../rtl/mipi_tx/frame_timing/frame_timing.v) | Dentro de `LINK_FSM`. En el ↓ del inicio de `LP01`, `BURST_START` registra el `BURST_KIND` del índice vigente y hace avanzar el contador de línea. El descriptor se conserva durante la ráfaga. Véase el [datapath de encuadre](diagrams/mipi_tx/FRAME_TIMING.pdf). |
 | [`LP_TX`](../rtl/mipi_tx/lp_tx/lp_tx.v) | `LP_START` inicia `ENTRY → CMD → DATA → EXIT`. El divisor genera un tick por símbolo; el contador de bit alterna marca y espacio y desplaza el byte LSB primero. El selector `0x87` se genera una vez por paquete; `INIT_NEXT` confirma solo cargas de la ROM. `LP_DONE` confirma el regreso a LP11, tras un tick de resguardo. |
 | [`HS_PACKER`](../rtl/mipi_tx/hs_packer/hs_packer.v) | A partir de `PK_START` cuenta las palabras de la ráfaga seleccionada por `BURST_KIND`. En una línea activa consume el prefijo, la cabecera RGB, el payload, su CRC y EoTp. `VID_RD` solo está activo durante el payload RGB y habilita asimismo el CRC (semilla `0xFFFF`, polinomio reflejado `0x8408`, D0 antes de D1, sin XOR final). `PK_DONE` indica que la última palabra ya se registró en `PHY_IF`. |
 | [`PHY_IF`](../rtl/mipi_tx/phy_if/phy_if.v) | Registra en ↓ los símbolos `LP_P`/`LP_N` de D0 y D1, y `HS_BYTE0`/`HS_BYTE1`. Selecciona reposo LP11, LPDT en D0, LP forzado en ambos carriles o HS. En HS inserta `0xB8` por carril al inicio; luego entrega `WORD[7:0]` a D0 y `WORD[15:8]` a D1. La habilitación de drivers pertenece al PHY. |
@@ -63,7 +91,7 @@ El [diagrama interno](diagrams/MIPI_TX.drawio) muestra ambos caminos hacia
 
 [`phy`](../rtl/phy/phy.v) conecta el datapath Gowin y devuelve `CLK_BYTE`,
 `LOCK_RAW`, `LOCK`, `READY` e `ISO`. El
-[diagrama del PHY](diagrams/PHY.drawio) separa control y datos.
+[diagrama del PHY](diagrams/phy/PHY.pdf) separa control y datos.
 
 - [`CLOCK_GEN`](../rtl/phy/clock_gen.v): la `rPLL` genera `CLK_HS` y su
   salida dividida `CLK_BYTE`. Los relojes internos no se conmutan con las
