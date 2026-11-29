@@ -9,7 +9,8 @@ from gateware.platforms.fpgbc import Platform
 
 
 ROOT = Path(__file__).resolve().parents[2]
-REG_0 = ROOT / "mipi_tx/src/reg_0.v"
+RTL = ROOT / "rtl"
+REG_0 = RTL / "mipi_tx/reg_0.v"
 
 
 class FPGBCWhiteTarget(Module):
@@ -215,16 +216,18 @@ def main():
     platform.toolchain.packer_cmd = "false"
     platform.toolchain._synth_opts += " -nobram"
     platform.add_verilog_include_path(str(args.rom_include.resolve()))
-    for pattern in ("phy/src/*.v", "phy/*/src/*.v", "mipi_tx/src/*.v",
-                    "mipi_tx/*/src/*.v", "init_sequencer/src/*.v", "video_source/src/*.v"):
-        for source in sorted(ROOT.glob(pattern)):
+    # Conservar el orden de lectura usado antes de aplanar phy/*/src.
+    for pattern in ("phy/phy.v", "phy/clock_ddr.v", "phy/clock_gen.v", "phy/dphy_pads.v",
+                    "phy/hs_serializer.v", "phy/*/*.v", "mipi_tx/*.v", "mipi_tx/*/*.v",
+                    "init_sequencer/*.v", "video_source/*.v"):
+        for source in sorted(RTL.glob(pattern)):
             if source != REG_0:
                 platform.add_source(source)
     # Conservar la posición de reg_0 en el orden de síntesis.
     platform.add_source(REG_0)
-    platform.add_source(ROOT / "gateware/cores/fpgbc_white_control.v")
+    platform.add_source(RTL / "board/fpgbc_white_control.v")
     if args.panel_startup:
-        platform.add_source(ROOT / "gateware/cores/panel_startup.v")
+        platform.add_source(RTL / "board/panel_startup.v")
     platform.build(FPGBCWhiteTarget(platform, white=args.white, delay=args.delay,
                                     data_only=args.data_only, data_timing=args.data_timing,
                                     panel_video=args.panel_video, keep_video_clk=args.keep_video_clk,

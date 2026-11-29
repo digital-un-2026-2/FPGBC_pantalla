@@ -1,2 +1,0 @@
-# La verificación SHA-256 requiere mantener la imagen original con LF.
-src/init_mem.hex text eol=lf

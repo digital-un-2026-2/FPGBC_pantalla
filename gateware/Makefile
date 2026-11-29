@@ -7,11 +7,16 @@ NEXTPNR ?= yowasp-nextpnr-himbaechel-gowin
 
 ROOT := $(abspath ..)
 BUILD ?= $(ROOT)/build
-PHY := $(ROOT)/phy
-MIPI := $(ROOT)/mipi_tx
-CAPTURE := $(ROOT)/init_sequencer/src/init_mem.hex
-CAPTURE_TABLE := $(ROOT)/build/init_sequencer/init_mem_table.vh
-ROM_GEN := $(ROOT)/init_sequencer/tools/gen_init_mem_table.py
+RTL_DIR := $(ROOT)/rtl
+SIM := $(ROOT)/sim
+PHY := $(RTL_DIR)/phy
+MIPI := $(RTL_DIR)/mipi_tx
+BOARD := $(RTL_DIR)/board
+CAPTURE := $(RTL_DIR)/init_sequencer/init_mem.hex
+CAPTURE_TABLE := $(BUILD)/init_sequencer/init_mem_table.vh
+ROM_GEN := $(ROOT)/tools/rom/gen_init_mem_table.py
+INIT_SIM := $(SIM)/unit/init_sequencer
+AUDIT_TOOLS := $(wildcard $(ROOT)/tools/audit/*.py) $(ROOT)/tools/probes/dphy_pads/verify_route.py
 VARIANT ?= panel-pin26-bars-blmax
 PANEL_743_TAP_VARIANTS := panel-capture-743-tap24 panel-capture-743-tap56
 BL_MAX_VARIANTS := panel-pin26-white-blmax panel-pin26-bars-blmax
@@ -38,19 +43,17 @@ PANEL_DIR := $(BUILD)/$(VARIANT)
 PANEL_ARGS ?= +short_waits
 PANEL_CHECKS := +check_tinit +check_eye $(PANEL_ARGS)
 panel_init_ref = $(if $(filter-out panel panel-warm-video,$1),"+init_hex=$(CAPTURE)")
-SDC := $(ROOT)/gateware/targets/fpgbc_white.sdc
-DATA_ONLY_SDC := $(ROOT)/gateware/targets/fpgbc_data_only.sdc
+SDC := $(ROOT)/constraints/fpgbc_white.sdc
+DATA_ONLY_SDC := $(ROOT)/constraints/fpgbc_data_only.sdc
 TOP := fpgbc_white
-RTL := $(wildcard $(PHY)/src/*.v $(PHY)/*/src/*.v $(MIPI)/src/*.v $(MIPI)/*/src/*.v \
-	$(ROOT)/init_sequencer/src/*.v $(ROOT)/video_source/src/*.v) \
-	$(ROOT)/gateware/cores/fpgbc_white_control.v \
-	$(ROOT)/gateware/cores/panel_startup.v
-MODELS := $(PHY)/clock_gen/TB/rpll_model.v $(PHY)/clock_ddr/TB/primitives_model.v \
-	$(PHY)/hs_serializer/TB/oser8_model.v $(PHY)/dphy_pads/TB/primitives_model.v \
-	$(PHY)/phy_supervisor/TB/osc_model.v $(ROOT)/gateware/tests/gowin_pad_models.v
-TB := $(MIPI)/TB/mipi_tx_TB.v
-TEST_INCLUDES := $(PHY)/TB/check_hs_pads.vh $(PHY)/phy_supervisor/TB/supervised_link.vh \
-	$(wildcard $(ROOT)/gateware/tests/white_target_*.vh) tests/frame_target_checks.vh
+RTL := $(PHY)/phy.v $(PHY)/clock_ddr.v $(PHY)/clock_gen.v $(PHY)/dphy_pads.v $(PHY)/hs_serializer.v \
+	$(wildcard $(PHY)/*/*.v $(MIPI)/*.v $(MIPI)/*/*.v \
+	$(RTL_DIR)/init_sequencer/*.v $(RTL_DIR)/video_source/*.v) \
+	$(BOARD)/fpgbc_white_control.v $(BOARD)/panel_startup.v
+MODELS := $(addprefix $(SIM)/models/,rpll_model.v clock_ddr/primitives_model.v \
+	oser8_model.v dphy_pads/primitives_model.v osc_model.v gowin_pad_models.v)
+TB := $(SIM)/integration/mipi_tx/mipi_tx_TB.v
+TEST_INCLUDES := $(wildcard $(SIM)/checks/*.vh)
 
 .PHONY: test $(PANEL_VARIANTS:%=test-%) test-final-wait test-white test-bars test-delay test-delay-white \
 	test-data-only test-data-timed test-data-timing-control test-video-fix test-backlight test-startup-core \
@@ -75,16 +78,16 @@ test-startup-core: $(BUILD)/panel-startup/core.out
 	@$(VVP) "$<" +ref_phase_ns=0
 	@$(VVP) "$<" +ref_phase_ns=9
 
-$(BUILD)/panel-startup/core.out: tests/panel_startup_TB.v cores/panel_startup.v \
-		$(PHY)/phy_supervisor/src/phy_supervisor_reset_sync.v
+$(BUILD)/panel-startup/core.out: $(SIM)/unit/board/panel_startup_TB.v $(BOARD)/panel_startup.v \
+		$(PHY)/phy_supervisor/phy_supervisor_reset_sync.v
 	@mkdir -p "$(@D)"
 	$(IVERILOG) -g2012 -Wall -Wno-timescale -s panel_startup_TB -o "$@" $^
 
 test-backlight:
 	mkdir -p "$(BUILD)"
 	$(IVERILOG) -g2012 -Wall -Wno-timescale -s backlight_control_TB \
-		-o "$(BUILD)/backlight_control.out" tests/backlight_control_TB.v \
-		cores/fpgbc_white_control.v $(PHY)/phy_supervisor/src/phy_supervisor_reset_sync.v
+		-o "$(BUILD)/backlight_control.out" $(SIM)/unit/board/backlight_control_TB.v \
+		$(BOARD)/fpgbc_white_control.v $(PHY)/phy_supervisor/phy_supervisor_reset_sync.v
 	cd "$(BUILD)" && $(VVP) backlight_control.out
 
 test-final-wait: VVP_ARGS = +short_waits
@@ -105,10 +108,10 @@ test-data-timed: $(BUILD)/data-timed/test.out
 test-data-timing-control: $(BUILD)/data_timing_control.out
 	cd "$(BUILD)" && $(VVP) data_timing_control.out
 
-$(BUILD)/data_timing_control.out: tests/data_timing_control_TB.v $(PHY)/phy_ctrl/src/phy_ctrl_gowin.v $(PHY)/phy_ctrl/src/phy_ctrl_guard.v Makefile
+$(BUILD)/data_timing_control.out: $(SIM)/unit/board/data_timing_control_TB.v $(PHY)/phy_ctrl/phy_ctrl_gowin.v $(PHY)/phy_ctrl/phy_ctrl_guard.v Makefile
 	mkdir -p "$(@D)"
 	$(IVERILOG) -g2012 -Wall -Wno-timescale -s data_timing_control_TB \
-		-o "$@" $< $(PHY)/phy_ctrl/src/phy_ctrl_gowin.v $(PHY)/phy_ctrl/src/phy_ctrl_guard.v
+		-o "$@" $(filter %.v,$^)
 
 test-delay: $(BUILD)/delay/test.out
 	cd "$(BUILD)/delay" && $(VVP) -i test.out "+init_hex=$(CAPTURE)" +check_eye +check_tinit $(VVP_ARGS)
@@ -135,8 +138,8 @@ wave:
 	@test -s "$(BUILD)/$(VARIANT)/$(TOP).fst" || { echo "Genera las ondas con make sim"; exit 1; }
 	$(GTKWAVE) "$(BUILD)/$(VARIANT)/$(TOP).fst"
 
-$(CAPTURE_TABLE): $(CAPTURE) $(ROM_GEN) ../init_sequencer/Makefile
-	$(MAKE) -C ../init_sequencer rom
+$(CAPTURE_TABLE): $(CAPTURE) $(ROM_GEN) $(INIT_SIM)/Makefile
+	$(MAKE) -C "$(INIT_SIM)" rom BUILD_DIR="$(abspath $(@D))"
 
 $(BUILD)/panel/init_mem_table.vh: $(ROM_GEN) Makefile
 	@mkdir -p "$(@D)"
@@ -147,7 +150,7 @@ $(BUILD)/%/init_mem_table.vh: $(CAPTURE_TABLE)
 	cp "$<" "$@"
 
 $(BUILD)/%/$(TOP).v $(BUILD)/%/$(TOP).ys $(BUILD)/%/$(TOP).cst &: targets/fpgbc_white.py platforms/fpgbc.py $(RTL) Makefile
-	@cd "$(ROOT)" && $(PYTHON) -m gateware.targets.fpgbc_white --output-dir "$(@D)" \
+	@cd "$(ROOT)" && $(PYTHON) -B -m gateware.targets.fpgbc_white --output-dir "$(@D)" \
 		--rom-include "$(@D)" \
 		$(if $(filter $(PANEL_VARIANTS),$*),--panel-video) \
 		$(if $(filter $(PANEL_CLK_VARIANTS),$*),--keep-video-clk) \
@@ -167,7 +170,7 @@ $(BUILD)/%/$(TOP).v $(BUILD)/%/$(TOP).ys $(BUILD)/%/$(TOP).cst &: targets/fpgbc_
 
 $(BUILD)/%/test.out: $(BUILD)/%/$(TOP).v $(RTL) $(MODELS) $(TB) $(TEST_INCLUDES) $(BUILD)/%/init_mem_table.vh
 	@$(IVERILOG) -g2012 -Wall -Wno-timescale -DFPGBC_WHITE -DFPGBC_FRAME -DPHY_GOWIN -DPHY_SUPERVISED \
-		-I"$(@D)" -I"$(PHY)/TB" -I"$(PHY)/phy_supervisor/TB" -Itests \
+		-I"$(@D)" -I"$(SIM)/checks" \
 		-s mipi_tx_TB -Pmipi_tx_TB.WHITE=$(if $(filter $(WHITE_VARIANTS),$*),1,0) \
 		-Pmipi_tx_TB.PANEL=$(if $(filter $(PANEL_VARIANTS),$*),1,0) \
 		-Pmipi_tx_TB.PANEL_DCS=$(if $(filter panel,$*),1,0) \
@@ -187,7 +190,7 @@ $(BUILD)/%/test.out: $(BUILD)/%/$(TOP).v $(RTL) $(MODELS) $(TB) $(TEST_INCLUDES)
 synth: $(BUILD)/$(VARIANT)/$(TOP).json
 route: $(BUILD)/$(VARIANT)/$(TOP)_routed.json
 audit: route
-	@cd "$(ROOT)" && $(PYTHON) -m gateware.tests.review_white "$(BUILD)/$(VARIANT)" "$(call review_variant,$(VARIANT))" \
+	@cd "$(ROOT)" && $(PYTHON) -B -m tools.audit.review_white "$(BUILD)/$(VARIANT)" "$(call review_variant,$(VARIANT))" \
 		--clock-taps "$(call clock_taps,$(VARIANT))" $(call pin26_arg,$(VARIANT))
 
 bitstream: fs
@@ -196,10 +199,10 @@ fs: $(BUILD)/$(VARIANT)/$(TOP).fs $(BUILD)/$(VARIANT)/$(TOP).fs.review.json
 
 # Empaquetar en un temporal: si falla la revisión, el último .fs válido sigue intacto.
 $(BUILD)/%/$(TOP).fs $(BUILD)/%/$(TOP).fs.review.json &: $(BUILD)/%/$(TOP)_routed.json \
-		tests/review_white.py tests/review_io.py $(PHY)/dphy_pads/tools/verify_route.py
+		$(AUDIT_TOOLS)
 	@stage=$$(mktemp -d "$(@D)/.pack.XXXXXX") && \
 		trap 'rm -f "$$stage/$(TOP).fs" "$$stage/$(TOP).fs.review.json"; rmdir "$$stage"' EXIT && \
-		cd "$(ROOT)" && $(PYTHON) -m gateware.tests.review_white "$(@D)" "$(call review_variant,$*)" \
+		cd "$(ROOT)" && $(PYTHON) -B -m tools.audit.review_white "$(@D)" "$(call review_variant,$*)" \
 			--clock-taps "$(call clock_taps,$*)" $(call pin26_arg,$*) --output "$$stage/$(TOP).fs" && \
 		mv "$$stage/$(TOP).fs" "$$stage/$(TOP).fs.review.json" "$(@D)/"
 

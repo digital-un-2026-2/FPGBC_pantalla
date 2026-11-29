@@ -1,5 +1,5 @@
 {
-  "include": ["gateware"],
+  "include": ["gateware", "sim/python", "tools"],
   "venvPath": ".pixi/envs",
   "venv": "default"
 }

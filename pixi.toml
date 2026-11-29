@@ -35,8 +35,8 @@ pythondata-cpu-vexriscv = { git = "https://github.com/litex-hub/pythondata-cpu-v
 
 [tasks]
 test = "make test"
-test-init = "make -C init_sequencer test"
-test-gateware = "python -m unittest discover -s gateware/tests -v"
-test-captures = "python -m unittest discover -s scripts -p 'test_*.py' -v"
+test-init = "make -C sim/unit/init_sequencer test"
+test-gateware = "python -B -m unittest discover -s sim/python -v"
+test-captures = "python -B -m unittest discover -s tools/capture -p 'test_*.py' -v"
 sim = "make sim"
 wave = "make wave"

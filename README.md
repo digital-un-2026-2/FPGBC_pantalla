@@ -153,8 +153,8 @@ fabricante también lleva `Q1` a cero en reset, lo que activaría un `OEN`
 directo activo en bajo. Por ello la sonda no se empaqueta para probarla
 en placa.
 
-[Datos físicos y pinout](docs/hardware.md) · [Reglas de RTL](docs/reglas_diseno_rtl.md)
+[Documentación](docs/README.md) · [Datos físicos y pinout](docs/hardware.md) · [Reglas de RTL](docs/reglas_diseno_rtl.md)
 
 [driver]: https://github.com/will-tm/RPI-LCD-LT031MDZ4000/blob/fa7f622275c11bffb6bdf3946ec9987918a52d47/panel-jdi-lt031mdz4000.c
 [otro]: https://github.com/jamwu/RPI-LCD-LT031MDZ4000/blob/22798c7a7ee714f0a17a0979ab6f09c7c86d3313/panel-jdi-lt031mdz4000.c
-[tabla]: init_sequencer/tools/gen_init_mem_table.py
+[tabla]: tools/rom/gen_init_mem_table.py
