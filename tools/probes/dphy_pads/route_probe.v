@@ -1,6 +1,6 @@
 // Sonda offline. El estímulo cambia los OE y símbolos independientemente
 // para que ningún pin o ruta se elimine por propagación de constantes.
-module route_probe #(parameter DELAY = 1'b0) (
+module route_probe (
     input CLK_REF, RESET_N,
     output LP_D0_P, LP_D0_N, LP_D1_P, LP_D1_N, LP_CLK_P, LP_CLK_N,
     output HS_D0_P, HS_D0_N, HS_D1_P, HS_D1_N, HS_CLK_P, HS_CLK_N
@@ -11,7 +11,7 @@ module route_probe #(parameter DELAY = 1'b0) (
   reg [29:0] stimulus;
 
   clock_gen clocks (CLK_REF, 1'b0, CLK_BYTE, CLK_HS, LOCK_RAW);
-  clock_ddr #(.USE_IODELAY(DELAY), .STATIC_DELAY_TAPS(32)) forwarded (
+  clock_ddr forwarded (
       .CLK_HS(CLK_HS), .ISO(ISO), .CLK_TOGGLE(1'b1), .HS_CLK(HS_CLK)
   );
   always @(negedge CLK_BYTE) begin

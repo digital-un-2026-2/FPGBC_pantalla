@@ -1,6 +1,6 @@
 # Documentación
 
-- [Arquitectura LP/HS](modules/fpgbc_white.md): integración del enlace.
+- [Encuadre experimental](modules/fpgbc_white.md): historial de integración del enlace.
 - [Secuencia capturada](experiments/secuencia_capturada.md): los 18 paquetes objetivo.
 - [Simulación](flujo_de_trabajo.md): pruebas de motor y secuencia capturada.
 - [Hardware](hardware.md): mapa físico y precauciones.

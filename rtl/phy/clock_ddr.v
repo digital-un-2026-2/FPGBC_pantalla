@@ -1,7 +1,6 @@
 // Reloj reenviado. Cambiar el patrón en el gearbox, con OE externo.
 module clock_ddr #(
-    parameter USE_IODELAY = 1'b0,
-    parameter integer STATIC_DELAY_TAPS = 0
+    parameter integer STATIC_DELAY_TAPS = 32
 ) (
     input  CLK_HS,
     input  ISO,
@@ -34,20 +33,14 @@ module clock_ddr #(
       .Q0(Q0), .Q1()
   );
 
-  generate
-    if (USE_IODELAY) begin : delayed
-      IODELAY #(.C_STATIC_DLY(STATIC_DELAY_TAPS)) phase_delay (
-          .DI(Q0), .SDTAP(1'b0), .VALUE(1'b0), .SETN(1'b0),
-          .DO(HS_CLK), .DF()
-      );
-    end else begin : direct
-      assign HS_CLK = Q0;
-    end
-  endgenerate
+  IODELAY #(.C_STATIC_DLY(STATIC_DELAY_TAPS)) phase_delay (
+      .DI(Q0), .SDTAP(1'b0), .VALUE(1'b0), .SETN(1'b0),
+      .DO(HS_CLK), .DF()
+  );
 
 `ifndef SYNTHESIS
   initial begin
-    if (USE_IODELAY && (STATIC_DELAY_TAPS < 0 || STATIC_DELAY_TAPS > 127))
+    if (STATIC_DELAY_TAPS < 0 || STATIC_DELAY_TAPS > 127)
       $fatal(1, "STATIC_DELAY_TAPS debe estar entre 0 y 127");
   end
 `endif

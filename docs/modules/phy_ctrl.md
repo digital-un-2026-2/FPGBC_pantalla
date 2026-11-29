@@ -5,10 +5,10 @@ por grupo. Este documento describe `phy_ctrl`, la implementación de slots
 del PR #12 que se conserva con su banco aislado. Ambos usan `phy_ctrl_guard`.
 
 [Diseño editable: Flujo, Datapath y FSM](../diagrams/PHY_CTRL.drawio).
-[`phy_ctrl`](../../rtl/phy/phy_ctrl/phy_ctrl.v) controla la habilitación de los drivers LP, de
+El `phy_ctrl` histórico controla la habilitación de los drivers LP, de
 datos HS y del reloj reenviado. No es `PHY_IF`, no recibe datos ni implementa
 PLL, serializadores, pads o TOP. Sigue `MIPI_PHY_bloques.pdf` del proyecto
-vecino y el [modelo de consumo del PR #11](../../sim/models/mipi_tx_phy_model.v)
+vecino y el modelo de consumo del PR #11
 para la interfaz lógica con `MIPI_TX`.
 
 | Señal | Contrato lógico |
@@ -75,7 +75,7 @@ dentro de los datos para detectar interpretaciones por contenido. Detiene
 `CLK_BYTE` para probar reset antes del drenaje y pérdida de lock durante
 datos; comprueba que los pares queden aislados sin flancos, que `LOCK` pueda
 volver sin `READY` antes del reset común y que una ráfaga nueva empiece en SoT.
-Los [vecinos](../../sim/models/phy_ctrl_neighbors_model.v) modelan slots y drivers ideales,
+Los vecinos de aquel banco modelan slots y drivers ideales,
 no serialización DDR ni temporización física.
 
 ## Pendiente al integrar

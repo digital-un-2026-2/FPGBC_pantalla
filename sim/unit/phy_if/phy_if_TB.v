@@ -19,7 +19,7 @@ module phy_if_TB;
   wire PK_DONE = (indice_packer == W_CRC + 1);
   wire [15:0] WORD = palabra_modelo(indice_packer);
 
-  wire [2:0] LP_P, LP_N;
+  wire [1:0] LP_P, LP_N;
   wire [7:0] HS_BYTE0, HS_BYTE1;
   time ultimo_negedge = 0;
 
@@ -65,13 +65,13 @@ module phy_if_TB;
     if ($time != ultimo_negedge)
       $fatal(1, "FAIL: las salidas cambiaron fuera de negedge en %0t", $time);
 
-  task comprobar(input string paso, input [2:0] p, n, input [7:0] d0, d1);
+  task comprobar(input string paso, input [1:0] p, n, input [7:0] d0, d1);
     if ({LP_P, LP_N, HS_BYTE0, HS_BYTE1} !== {p, n, d0, d1})
       $fatal(1, "FAIL: %s: LP P/N=%b/%b, HS D0/D1=%02h/%02h; esperado %b/%b y %02h/%02h",
              paso, LP_P, LP_N, HS_BYTE0, HS_BYTE1, p, n, d0, d1);
   endtask
 
-  task comprobar_negedge(input string paso, input [2:0] p, n, input [7:0] d0, d1);
+  task comprobar_negedge(input string paso, input [1:0] p, n, input [7:0] d0, d1);
     begin
       @(negedge CLK_BYTE); #1;
       comprobar(paso, p, n, d0, d1);
@@ -92,7 +92,7 @@ module phy_if_TB;
         $fatal(1, "FAIL: el modelo LP presentó %b en lugar de %b antes de ↓", LP_D0, actual);
       #1;
       comprobar($sformatf("LPDT %b: captura el símbolo anterior a ↓", actual),
-                {2'b11, actual[1]}, {2'b11, actual[0]}, 8'h00, 8'h00);
+                {1'b1, actual[1]}, {1'b1, actual[0]}, 8'h00, 8'h00);
     end
   endtask
 
@@ -104,7 +104,7 @@ module phy_if_TB;
       SOT_EN = 1;
       lp_siguiente = ~estado;
       comprobar_negedge($sformatf("LP forzado %b en D0 y D1", estado),
-                        {1'b1, {2{estado[1]}}}, {1'b1, {2{estado[0]}}}, 8'h00, 8'h00);
+                        {2{estado[1]}}, {2{estado[0]}}, 8'h00, 8'h00);
     end
   endtask
 
@@ -115,26 +115,26 @@ module phy_if_TB;
       LP_FORCE = 2'b10;  // Ni LP_FORCE ni LP_D0 gobiernan LP durante HS.
       SOT_EN = 1;
       PK_START = 0;
-      comprobar_negedge("SoT en ↓−1", 3'b100, 3'b100, 8'hb8, 8'hb8);
+      comprobar_negedge("SoT en ↓−1", 2'b00, 2'b00, 8'hb8, 8'hb8);
       if (WORD !== 16'h703e || indice_packer !== 0)
         $fatal(1, "FAIL: el packer debe mantener W0 durante SoT");
 
       // El banco observa lo registrado también en ↑, sin fijar la fase
       // de consumo del PHY físico.
       @(posedge CLK_BYTE);
-      comprobar("SoT estable en ↑", 3'b100, 3'b100, 8'hb8, 8'hb8);
+      comprobar("SoT estable en ↑", 2'b00, 2'b00, 8'hb8, 8'hb8);
       SOT_EN = 0;
       PK_START = 1;
       @(negedge CLK_BYTE);
       if (WORD !== 16'h703e) $fatal(1, "FAIL: W0 no estaba presente al aceptar PK_START");
       #1;
       if (WORD !== 16'h1308) $fatal(1, "FAIL: WORD no avanzó a W1 tras ↓0");
-      comprobar("W0 en el mismo ↓0 que acepta PK_START", 3'b100, 3'b100, 8'h3e, 8'h70);
+      comprobar("W0 en el mismo ↓0 que acepta PK_START", 2'b00, 2'b00, 8'h3e, 8'h70);
 
       @(posedge CLK_BYTE);
-      comprobar("W0 estable en ↑", 3'b100, 3'b100, 8'h3e, 8'h70);
+      comprobar("W0 estable en ↑", 2'b00, 2'b00, 8'h3e, 8'h70);
       PK_START = 0;
-      comprobar_negedge("W1 en ↓1", 3'b100, 3'b100, 8'h08, 8'h13);
+      comprobar_negedge("W1 en ↓1", 2'b00, 2'b00, 8'h08, 8'h13);
     end
   endtask
 
@@ -146,18 +146,18 @@ module phy_if_TB;
       for (i = 2; i < W_CRC; i = i + 1) begin
         esperado = palabra_modelo(i);
         comprobar_negedge($sformatf("W%0d, sin pausas", i),
-                          3'b100, 3'b100, esperado[7:0], esperado[15:8]);
+                          2'b00, 2'b00, esperado[7:0], esperado[15:8]);
       end
-      comprobar_negedge("CRC en ↓1082", 3'b100, 3'b100, CRC_MODELO[7:0], CRC_MODELO[15:8]);
+      comprobar_negedge("CRC en ↓1082", 2'b00, 2'b00, CRC_MODELO[7:0], CRC_MODELO[15:8]);
       @(posedge CLK_BYTE);
-      comprobar("CRC estable en el ↑ de PK_DONE", 3'b100, 3'b100, CRC_MODELO[7:0], CRC_MODELO[15:8]);
+      comprobar("CRC estable en el ↑ de PK_DONE", 2'b00, 2'b00, CRC_MODELO[7:0], CRC_MODELO[15:8]);
       if (PK_DONE !== 1'b1) $fatal(1, "FAIL: PK_DONE no visible tras W1082");
       SEL_OUT = FORZADO;  // Sale de WORD; no modela EoT físico.
       LP_FORCE = 2'b00;
-      comprobar_negedge("↓1083 sin dato HS", 3'b100, 3'b100, 8'h00, 8'h00);
+      comprobar_negedge("↓1083 sin dato HS", 2'b00, 2'b00, 8'h00, 8'h00);
       if (WORD !== 16'h703e || PK_DONE !== 1'b0)
         $fatal(1, "FAIL: el modelo del packer no volvió al reposo");
-      comprobar_negedge("W0 en reposo del packer no se vuelve a emitir", 3'b100, 3'b100, 8'h00, 8'h00);
+      comprobar_negedge("W0 en reposo del packer no se vuelve a emitir", 2'b00, 2'b00, 8'h00, 8'h00);
     end
   endtask
 
@@ -166,35 +166,35 @@ module phy_if_TB;
     begin
       iniciar_hs;
       w2 = palabra_modelo(2);
-      comprobar_negedge("W2 antes del reset", 3'b100, 3'b100, w2[7:0], w2[15:8]);
+      comprobar_negedge("W2 antes del reset", 2'b00, 2'b00, w2[7:0], w2[15:8]);
       @(posedge CLK_BYTE); #2;
       RST_BYTE = 1;
       #1;
-      comprobar("reset aún no muestreado", 3'b100, 3'b100, w2[7:0], w2[15:8]);
-      comprobar_negedge("reset domina los datos HS", 3'b111, 3'b111, 8'h00, 8'h00);
+      comprobar("reset aún no muestreado", 2'b00, 2'b00, w2[7:0], w2[15:8]);
+      comprobar_negedge("reset domina los datos HS", 2'b11, 2'b11, 8'h00, 8'h00);
       @(posedge CLK_BYTE);
       SOT_EN = 1;
-      comprobar_negedge("reset domina SoT", 3'b111, 3'b111, 8'h00, 8'h00);
+      comprobar_negedge("reset domina SoT", 2'b11, 2'b11, 8'h00, 8'h00);
 
       @(posedge CLK_BYTE);
       RST_BYTE = 0;
       SEL_OUT = REPOSO;
-      comprobar_negedge("reposo tras reset", 3'b111, 3'b111, 8'h00, 8'h00);
+      comprobar_negedge("reposo tras reset", 2'b11, 2'b11, 8'h00, 8'h00);
     end
   endtask
 
   initial begin
-    comprobar_negedge("reset inicial", 3'b111, 3'b111, 8'h00, 8'h00);
+    comprobar_negedge("reset inicial", 2'b11, 2'b11, 8'h00, 8'h00);
     @(posedge CLK_BYTE);
     RST_BYTE = 0;
     SOT_EN = 1;
     LP_FORCE = 2'b00;
     lp_siguiente = 2'b01;
-    comprobar_negedge("reposo", 3'b111, 3'b111, 8'h00, 8'h00);
-    comprobar_negedge("reposo ignora LP_D0 activo", 3'b111, 3'b111, 8'h00, 8'h00);
+    comprobar_negedge("reposo", 2'b11, 2'b11, 8'h00, 8'h00);
+    comprobar_negedge("reposo ignora LP_D0 activo", 2'b11, 2'b11, 8'h00, 8'h00);
     @(posedge CLK_BYTE);
     lp_siguiente = 2'b11;
-    comprobar_negedge("reposo antes de LPDT", 3'b111, 3'b111, 8'h00, 8'h00);
+    comprobar_negedge("reposo antes de LPDT", 2'b11, 2'b11, 8'h00, 8'h00);
     verificar_lpdt(2'b11, 2'b10);
     verificar_lpdt(2'b10, 2'b00);
     verificar_lpdt(2'b00, 2'b01);

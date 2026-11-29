@@ -1,17 +1,16 @@
 `timescale 1ns / 1ps
 
 module frame_timing_TB #(
-    parameter integer PROFILE = 0,
-    parameter bit PANEL = 0
+    parameter integer PROFILE = 0
 );
   localparam integer T_CLK = 20;
   // El reloj del banco es lógico. PROFILE=1 prueba la separación configurada
   // de admisiones, no genera ni mide las señales del PHY a 55 MHz.
-  localparam integer C_LINE = (PROFILE == 0) ? 1 : (PANEL ? 1166 : 1168);
+  localparam integer C_LINE = (PROFILE == 0) ? 1 : 1166;
   localparam integer PERIODS = 743;
-  localparam integer VSS_LINES = PANEL ? 1 : 3;
-  localparam integer HSS_BEFORE_RGB = PANEL ? 7 : 8;
-  localparam integer HSS_AFTER_RGB = PANEL ? 15 : 12;
+  localparam integer VSS_LINES = 1;
+  localparam integer HSS_BEFORE_RGB = 7;
+  localparam integer HSS_AFTER_RGB = 15;
   localparam integer FIRST_RGB = VSS_LINES + HSS_BEFORE_RGB;
   localparam [1:0] VSS = 2'b00, HSS = 2'b01, RGB = 2'b10;
 
@@ -20,7 +19,7 @@ module frame_timing_TB #(
   reg RST_BYTE = 1, BURST_START = 0;
   wire [1:0] BURST_KIND;
 
-  frame_timing #(.PANEL_MODE(PANEL), .V_FRONT_PORCH(15)) dut (
+  frame_timing #(.V_FRONT_PORCH(15)) dut (
       .CLK_BYTE(CLK_BYTE), .RST_BYTE(RST_BYTE), .BURST_START(BURST_START),
       .BURST_KIND(BURST_KIND)
   );

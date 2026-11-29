@@ -18,7 +18,7 @@ La referencia y el pinout están confirmados por el responsable.
 `LVCMOS33` no se aplica a las líneas DSI.
 El mapa eléctrico completo y sus precauciones viven en `docs/hardware.md`.
 
-La instancia `gateware.targets.fpgbc_white`. El recurso UART se conserva
+La instancia `gateware.targets.fpgbc`. El recurso UART se conserva
 como referencia en el platform, pero este target no lo solicita ni lo utiliza.
 Revisar el tratamiento de los doce pines DSI y los no utilizados antes
 de implementar o programar un diseño.

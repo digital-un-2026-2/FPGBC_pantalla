@@ -12,10 +12,6 @@
     if (board.init_enable === 1'b0 &&
         {INIT_REQ, INIT_READY, INIT_NEXT, INIT_DONE_TX, CLK_REQ, HS_REQ, hs_activity} !== 0)
       $fatal(1, "Actividad antes de conceder INIT");
-`ifdef STARTUP_LP_ONLY
-    if ({CLK_REQ, HS_REQ, hs_activity, BL_EN, BL_PWM} !== 0)
-      $fatal(1, "CLK/HS/backlight activos en LP-only");
-`endif
   end
 
   task automatic startup_span(input [5:0] pn, input integer ticks);
@@ -52,7 +48,7 @@
           $fatal(1, "Guarda del prearranque incorrecta");
         @(negedge STARTUP_CTRL);
         recover_at = $realtime;
-        if (recover_at - pulse_at != 200_000) $fatal(1, "Pulso interno distinto de 200 µs");
+        if (recover_at - pulse_at != 200_000) $fatal(1, "Pulso en pin 26 distinto de 200 µs");
       end
       begin
         @(startup_pads);
@@ -81,38 +77,3 @@
       $fatal(1, "El primer LPDT no respetó espera y latencia de entrega");
     $display("PASS prearranque desde pads: evento LP, pulso, preámbulo y entrega");
   endtask
-
-`ifdef STARTUP_LP_ONLY
-  task automatic abort_startup(input integer phase);
-    case (phase)
-      0: begin
-        @(posedge STARTUP_CTRL);
-        #1 REF_ENABLED = 0;
-        @(posedge RST_BYTE);
-      end
-      1: begin
-        @(posedge STARTUP_CTRL);
-        @(negedge STARTUP_CTRL);
-        wait (startup_pads === 6'b11_11_10);
-        #1 board.link.clocks.pll.DROP_LOCK = 1;
-      end
-      2: begin
-        @(posedge board.init_enable);
-        #1 GLOBAL_RST_N = 0;
-      end
-    endcase
-    #(SETTLE);
-    expect_isolated();
-    if ({STARTUP_CTRL, board.init_enable, board.pre_lp_active} !== 0)
-      $fatal(1, "Permiso o pulso retenido tras cortar fase %0d", phase);
-    #500;
-    case (phase)
-      0: REF_ENABLED = 1;
-      1: board.link.clocks.pll.DROP_LOCK = 0;
-      2: GLOBAL_RST_N = 1;
-    endcase
-    wait (LOCK_RAW === 1'b1);
-    check_rearm($realtime);
-    $display("PASS corte y rearme de PANEL_STARTUP en fase %0d", phase);
-  endtask
-`endif

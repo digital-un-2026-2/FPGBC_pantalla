@@ -3,6 +3,9 @@
 Controlador MIPI DSI para la Gowin GW2AR-LV18EQ144PC8/I7. La configuración
 validada en placa muestra barras RGB888 de 720 × 720 con brillo máximo,
 dos carriles HS y reloj diferencial reenviado.
+El enlace usa 1166 ciclos de byte por línea y 743 líneas por cuadro.
+`PANEL_STARTUP` conduce el preámbulo LP y el pulso de 200 µs del pin 26
+antes de entregar el enlace a la inicialización de 18 paquetes.
 
 ## Construir y cargar
 
@@ -35,13 +38,10 @@ comprueba las esperas de prearranque a escala real.
 `make wave` abre ese archivo con GTKWave. `make help` lista los bancos
 disponibles y `make clean` elimina los productos de este flujo.
 
-El banco PHY histórico prueba un enlace sin el TOP de placa. La simulación
-extendida (`+full_frames`) queda pendiente para cuadros completos desde los
-pads. La sonda aislada de `CLOCK_GEN` queda pendiente por una discrepancia
-de interfaz. La regresión habitual conserva la prueba del TOP en los
-pads, la del encuadre completo en `frame_timing`, la simulación unitaria de
-`CLOCK_GEN` y la auditoría de reloj del bitstream.
-Los bancos, las sondas y el historial de los ensayos se conservan; las
-recetas anteriores están en `d8567ca`.
+`frame_timing` comprueba el encuadre completo. El banco `mipi_tx`
+reconstruye el tráfico del TOP desde los pads modelados; con `+full_frames`
+comprueba dos cuadros completos. `make build` audita el reloj reenviado
+con IODELAY de 32 taps y las rutas de los carriles HS. Las recetas de los
+ensayos anteriores están en `d8567ca`.
 
 [Documentación](docs/README.md) · [Datos físicos y pinout](docs/hardware.md)

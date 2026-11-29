@@ -11,10 +11,11 @@ module clock_ddr_TB;
   integer edge_count = 0, panel_edges = 0, word_index, edges_at_close;
   reg check_period = 0, check_delay = 0;
 
-  clock_ddr direct (.CLK_HS(CLK_HS), .ISO(ISO), .CLK_TOGGLE(1'b1), .HS_CLK(HS_CLK));
-  clock_ddr #(.USE_IODELAY(1'b1), .STATIC_DELAY_TAPS(TEST_TAPS)) delayed (
+  clock_ddr #(.STATIC_DELAY_TAPS(TEST_TAPS)) delayed (
       .CLK_HS(CLK_HS), .ISO(ISO), .CLK_TOGGLE(1'b1), .HS_CLK(HS_CLK_DELAYED)
   );
+  // Medir el mismo tren a ambos lados del IODELAY.
+  assign HS_CLK = delayed.Q0;
 `ifdef GOWIN_VENDOR_SIM
   GSR GSR (.GSRI(1'b1));
 `endif
@@ -32,10 +33,10 @@ module clock_ddr_TB;
 
   always @(HS_CLK_DELAYED) begin
     if (check_delay && ($time - last_direct_edge != MODEL_DELAY || HS_CLK_DELAYED !== HS_CLK))
-      $fatal(1, "La variante IODELAY no sigue el retardo del modelo: t=%0t", $time);
+      $fatal(1, "IODELAY no sigue el retardo del modelo: t=%0t", $time);
   end
 
-  always @(posedge direct.PCLK_110) begin
+  always @(posedge delayed.PCLK_110) begin
     if (check_period && $time - last_pclk_rise != 2 * HS_PERIOD)
       $fatal(1, "PCLK local no divide CLK_HS por dos");
     last_pclk_rise = $time;
@@ -155,7 +156,7 @@ module clock_ddr_TB;
     abort_without_edges(0);
     arm_and_enable(37);
     expect_clock_slot();
-    $display("PASS CLOCK_DDR (directo y con retardo funcional)");
+    $display("PASS CLOCK_DDR (Q0 y retardo IODELAY)");
     $finish;
   end
 

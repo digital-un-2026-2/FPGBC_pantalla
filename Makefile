@@ -4,7 +4,7 @@
 BUILD ?= build
 OUT := $(abspath $(BUILD))
 HW := $(OUT)/gateware
-TOP := $(HW)/fpgbc_white
+TOP := $(HW)/fpgbc
 BITSTREAM := $(OUT)/fpgbc.fs
 
 PYTHON ?= python
@@ -15,7 +15,7 @@ PHY := rtl/phy
 MIPI := rtl/mipi_tx
 CAPTURE := rtl/init_sequencer/init_mem.hex
 ROM := $(HW)/init_mem_table.vh
-TARGET := gateware/targets/fpgbc_white.py
+TARGET := gateware/targets/fpgbc.py
 AUDIT := $(wildcard tools/audit/*.py) tools/probes/dphy_pads/verify_route.py
 
 # El orden de lectura de Yosys forma parte de la reproducción del bitstream.
@@ -26,7 +26,7 @@ RTL := $(addprefix $(PHY)/,phy.v clock_ddr.v clock_gen.v dphy_pads.v hs_serializ
 	$(sort $(wildcard $(MIPI)/*/*.v)) \
 	$(sort $(wildcard rtl/init_sequencer/*.v)) \
 	$(sort $(wildcard rtl/video_source/*.v)) \
-	$(REG) rtl/board/fpgbc_white_control.v rtl/board/panel_startup.v
+	$(REG) rtl/board/board_control.v rtl/board/panel_startup.v
 
 .PHONY: build configure-gowin test sim wave clean help
 build: $(BITSTREAM) $(BITSTREAM).review.json
@@ -42,11 +42,11 @@ $(ROM): $(CAPTURE) tools/rom/gen_init_mem_table.py Makefile
 
 $(TOP).v $(TOP).ys $(TOP).cst &: $(TARGET) gateware/platforms/fpgbc.py $(RTL) \
 		$(sort $(dir $(RTL))) Makefile pixi.lock
-	$(PYTHON) -B -m gateware.targets.fpgbc_white "$(HW)" $(RTL)
+	$(PYTHON) -B -m gateware.targets.fpgbc "$(HW)" $(RTL)
 
 $(TOP).json: $(TOP).v $(TOP).ys $(ROM)
 	@echo "Síntesis: $(HW)/synth.log"
-	cd "$(HW)" && $(YOSYS) -Q -q -l synth.log -s fpgbc_white.ys
+	cd "$(HW)" && $(YOSYS) -Q -q -l synth.log -s "$(@F:.json=.ys)"
 
 $(TOP).sdc: constraints/fpgbc_white.sdc
 	@mkdir -p "$(@D)"
@@ -55,16 +55,15 @@ $(TOP).sdc: constraints/fpgbc_white.sdc
 $(TOP)_routed.json: $(TOP).json $(TOP).cst $(TOP).sdc
 	@echo "Enrutado: $(HW)/route.log"
 	cd "$(HW)" && $(NEXTPNR) -q --device GW2AR-LV18EQ144PC8/I7 \
-		--vopt family=GW2A-18C --vopt cst=fpgbc_white.cst --vopt disable_gp_clock_routing \
-		--sdc fpgbc_white.sdc --json fpgbc_white.json \
+		--vopt family=GW2A-18C --vopt cst=fpgbc.cst --vopt disable_gp_clock_routing \
+		--sdc fpgbc.sdc --json fpgbc.json \
 		--write "$(@F)" --log route.log --report timing.json
 
 # Publicar el .fs solo después de auditar rutas, fusibles y lectura del candidato.
 $(BITSTREAM) $(BITSTREAM).review.json &: $(TOP)_routed.json $(AUDIT)
 	@stage=$$(mktemp -d "$(OUT)/.pack.XXXXXX") && \
 		trap 'rm -f "$$stage/fpgbc.fs" "$$stage/fpgbc.fs.review.json"; rmdir "$$stage"' EXIT && \
-		$(PYTHON) -B -m tools.audit.review_white "$(HW)" delay --clock-taps 32 \
-			--panel-ctrl-pad --output "$$stage/fpgbc.fs" && \
+		$(PYTHON) -B -m tools.audit.audit_bitstream "$(HW)" --output "$$stage/fpgbc.fs" && \
 		mv "$$stage/fpgbc.fs.review.json" "$(BITSTREAM).review.json" && \
 		mv "$$stage/fpgbc.fs" "$(BITSTREAM)"
 

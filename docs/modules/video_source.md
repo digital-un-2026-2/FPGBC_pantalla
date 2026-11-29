@@ -3,11 +3,8 @@
 [Diagrama editable: Flujo y Datapath](../diagrams/VIDEO_SOURCE.drawio).
 [`video_source`](../../rtl/video_source/video_source.v) conecta
 [`VIDEO_TIMING`](../../rtl/video_source/video_timing.v), [`V_COUNT`](../../rtl/video_source/v_count.v) y
-[`VIDEO_MEM`](../../rtl/video_source/video_mem.v). Entrega solo los 2160 bytes de píxeles de
-una línea, no la cabecera, el SoT ni el CRC. El parámetro estático `WHITE=1`
-selecciona `16'hFFFF` sin cambiar las lecturas ni el contador de palabras;
-el valor predeterminado conserva las barras. El
-[TOP de FPGBC](fpgbc_white.md) usa blanco por defecto.
+[`COLOR_BARS`](../../rtl/video_source/color_bars.v). Entrega los 2160 bytes
+de píxeles de una línea. El transmisor añade la cabecera, el SoT y el CRC.
 
 ## Interfaz
 
@@ -37,7 +34,7 @@ para empacar dos píxeles cada tres palabras. Ambos vuelven a 0 con el
 reset común se descarta toda línea parcial; la fuente no deduce abortos
 ni hace reintentos si el enlace no llega a leer.
 
-Los comparadores de `VIDEO_MEM` seleccionan una de ocho barras de
+Los comparadores de `COLOR_BARS` seleccionan una de ocho barras de
 90 píxeles (135 palabras) a partir de `ADDR`; no hay memoria de cuadro,
 PSRAM ni registro de salida. El raster `R0 G0 B0 R1 G1 B1 …` se reagrupa
 en `(D0,D1) = (R0,G0), (B0,R1), (G1,B1), …`. Las líneas repiten el

@@ -71,7 +71,7 @@ pixi run --locked make -C sim/integration/mipi_tx wave
 
 El [banco](../../sim/integration/mipi_tx/mipi_tx_TB.v) usa RTL real de `MIPI_TX`, `INIT_SEQUENCER`
 y `VIDEO_SOURCE`. El único bloque funcional modelado es el
-[PHY](../../sim/models/mipi_tx_phy_model.v), que mantiene `READY` y `LOCK` altos fuera
+PHY histórico, que mantiene `READY` y `LOCK` altos fuera
 de reset. El `Makefile` llama a `make -C sim/unit/init_sequencer rom` como
 dependencia para generar la tabla del RTL. El comparador lee el
 `init_mem.hex` original, sin versionar otra copia de sus bytes.

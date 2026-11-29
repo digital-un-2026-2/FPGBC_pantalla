@@ -1,4 +1,4 @@
-module video_mem (
+module color_bars (
     input [10:0] ADDR,
     input [1:0] RGB_PHASE,
     output reg [15:0] VID_WORD

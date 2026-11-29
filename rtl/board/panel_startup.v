@@ -1,5 +1,5 @@
 // Prearranque del LCD. PANEL_CTRL es el pulso de arranque activo alto;
-// el TOP decide si lo expone en un pad. No presupone la función en el LCD.
+// el TOP lo conecta al pin 26. No presupone la función en el LCD.
 module panel_startup #(
     parameter integer INITIAL_TICKS = 15_474_682, // 281,358 ms a 55 MHz
     parameter integer FINAL_TICKS = 5_500_000     // 100 ms a 55 MHz

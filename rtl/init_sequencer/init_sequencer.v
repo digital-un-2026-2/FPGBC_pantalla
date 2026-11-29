@@ -1,7 +1,6 @@
 // Reproduce INIT_MEM sin modificar los bytes DSI. LP_TX añade el selector.
 module init_sequencer #(
-    parameter integer CLK_BYTE_HZ = 1000,  // Solo para simulación; fijar al integrar.
-    parameter WARM_VIDEO = 1'b0  // Sin LPDT; espera de 7 ms tras READY para un LCD ya configurado.
+    parameter integer CLK_BYTE_HZ = 1000  // Solo para simulación; fijar al integrar.
 ) (
     input CLK_BYTE,
     input RST_BYTE,  // Síncrono activo en 1: cubrir un ↑ y el ↓ siguiente.
@@ -22,9 +21,9 @@ module init_sequencer #(
   wire INC_A, START_DELAY, COUNT_DELAY, DONE_DELAY;
   wire LAST_WAIT, LAST_MS_STARTED;
   wire RST_ALL = RST_BYTE;
-  assign PREPARE_CLK = (LAST_WAIT || WARM_VIDEO) && LAST_MS_STARTED;
+  assign PREPARE_CLK = LAST_WAIT && LAST_MS_STARTED;
 
-  init_sequencer_ctrl #(.WARM_VIDEO(WARM_VIDEO)) ctrl (
+  init_sequencer_ctrl ctrl (
       .CLK_BYTE(CLK_BYTE), .RST_BYTE(RST_BYTE),
       .OP(OP), .LAST(INIT_LAST),
       .INIT_READY(INIT_READY), .INIT_NEXT(INIT_NEXT), .INIT_DONE_TX(INIT_DONE_TX),
@@ -37,7 +36,7 @@ module init_sequencer #(
   );
 
   init_sequencer_d_count #(.CLK_BYTE_HZ(CLK_BYTE_HZ)) d_count (
-      .CLK_BYTE(CLK_BYTE), .RST_ALL(RST_ALL), .DELAY_MS(WARM_VIDEO ? 8'd7 : DELAY_MS),
+      .CLK_BYTE(CLK_BYTE), .RST_ALL(RST_ALL), .DELAY_MS(DELAY_MS),
       .START_DELAY(START_DELAY), .COUNT_DELAY(COUNT_DELAY), .DONE_DELAY(DONE_DELAY),
       .LAST_MS_STARTED(LAST_MS_STARTED)
   );

@@ -1,7 +1,5 @@
 // Descriptor de la ráfaga actual; los controles se decodifican fuera.
-module frame_timing_kind #(
-    parameter PANEL_MODE = 1'b0
-) (
+module frame_timing_kind (
     input CLK_BYTE,
     input RST_BYTE,
     input BURST_START,
@@ -10,10 +8,9 @@ module frame_timing_kind #(
 );
   localparam [1:0] VSS = 2'b00, HSS = 2'b01, RGB = 2'b10;
   // LT031MDZ4000: VSA 5, VBP 3 y 720 activas; el contador fija el VFP.
-  localparam [9:0] FIRST_ACTIVE = PANEL_MODE ? 10'd8 : 10'd11;
+  localparam [9:0] FIRST_ACTIVE = 10'd8;
   localparam [9:0] END_ACTIVE = FIRST_ACTIVE + 10'd720;
-  localparam [9:0] VSS_LINES = PANEL_MODE ? 10'd1 : 10'd3;
-  wire [1:0] NEXT_KIND = (NEXT_PERIOD < VSS_LINES) ? VSS :
+  wire [1:0] NEXT_KIND = (NEXT_PERIOD == 0) ? VSS :
                         (NEXT_PERIOD >= FIRST_ACTIVE && NEXT_PERIOD < END_ACTIVE) ? RGB : HSS;
 
   // Captura el índice previo al mismo ↓ que avanza el contador vecino.

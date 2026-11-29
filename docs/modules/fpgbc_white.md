@@ -1,5 +1,8 @@
 # FPGBC: barras y blanco con encuadre experimental
 
+Esta página documenta un ensayo histórico. El [README](../../README.md)
+describe el target `fpgbc` y el flujo vigente.
+
 [Diagrama editable del TOP](../diagrams/fpgbc_white.drawio). `fpgbc_white` exporta la
 cadena de la sonda supervisada para `GW2AR-LV18EQ144PC8/I7`. La fuente puede
 entregar barras fijas (predeterminado, `--bars`) o blanco (`--white`); ambas conservan el

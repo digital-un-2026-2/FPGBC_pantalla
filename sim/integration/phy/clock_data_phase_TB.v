@@ -19,12 +19,10 @@ module clock_data_phase_TB;
       .CLK_BYTE(CLK_BYTE), .CLK_HS(CLK_HS), .RST_BYTE(RST_BYTE),
       .ISO(ISO), .SER_MODE(2'b10), .HS_BYTE(8'h55), .HS_D(DATA1)
   );
-  clock_ddr direct (
-      .CLK_HS(CLK_HS), .ISO(ISO), .CLK_TOGGLE(1'b1), .HS_CLK(DIRECT_CLK)
-  );
-  clock_ddr #(.USE_IODELAY(1'b1), .STATIC_DELAY_TAPS(32)) delayed (
+  clock_ddr #(.STATIC_DELAY_TAPS(32)) delayed (
       .CLK_HS(CLK_HS), .ISO(ISO), .CLK_TOGGLE(1'b1), .HS_CLK(DELAYED_CLK)
   );
+  assign DIRECT_CLK = delayed.Q0;  // Referencia anterior al IODELAY.
 `ifdef GOWIN_VENDOR_SIM
   GSR GSR (.GSRI(1'b1));
 `endif

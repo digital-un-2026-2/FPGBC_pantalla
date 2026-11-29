@@ -8,32 +8,23 @@ module backlight_control_TB;
   reg GLOBAL_RST_N = 0, RST_BYTE = 1, ISO = 1, INIT_DONE = 0;
   wire RST_SUP, BL_EN, BL_PWM;
 
-  fpgbc_white_control dut (
+  board_control dut (
       .CLK_REF(CLK_REF), .CLK_BYTE(CLK_BYTE), .GLOBAL_RST_N(GLOBAL_RST_N),
       .RST_BYTE(RST_BYTE), .ISO(ISO), .INIT_DONE(INIT_DONE),
       .RST_SUP(RST_SUP), .BL_EN(BL_EN), .BL_PWM(BL_PWM)
   );
 
   task automatic expect_off;
-    if ({BL_EN, BL_PWM} !== 2'b00) $fatal(1, "Backlight no se apago");
+    if ({BL_EN, BL_PWM} !== 2'b01) $fatal(1, "Backlight no se apagó");
   endtask
 
   task automatic enable_and_hold;
-    realtime enable_time, pwm_rise;
     INIT_DONE = 1;
     @(posedge BL_EN);
-    enable_time = $realtime;
-    if (BL_PWM !== 0) $fatal(1, "PWM no espero a EN");
-    @(posedge BL_PWM);
-    if ($realtime - enable_time != 25) $fatal(1, "Falta el ciclo de EN a PWM");
-    repeat (3) begin
-      pwm_rise = $realtime;
-      @(negedge BL_PWM);
-      if ($realtime - pwm_rise != 500000 || !BL_EN)
-        $fatal(1, "PWM no conserva duty de 50 %%");
-      @(posedge BL_PWM);
-      if ($realtime - pwm_rise != 1000000 || !BL_EN)
-        $fatal(1, "PWM no conserva 1 kHz");
+    repeat (16) begin
+      #1;
+      if ({BL_EN, BL_PWM} !== 2'b10) $fatal(1, "Brillo máximo no sostenido");
+      @(negedge CLK_REF);
     end
   endtask
 
@@ -51,13 +42,16 @@ module backlight_control_TB;
   endtask
 
   initial begin
+    if ($test$plusargs("waves")) begin
+      $dumpfile("backlight_control_TB.fst");
+      $dumpvars(1, backlight_control_TB, dut);
+    end
     #100;
     expect_off();
     GLOBAL_RST_N = 1;
     wait (!RST_SUP);
     restart_without_end();
     enable_and_hold();
-    $display("PASS brillo: PWM 1 kHz / 50 %%, solo tras END y un ciclo despues de EN");
 
     @(negedge CLK_REF); #1;
     REF_RUN = 0;
@@ -65,7 +59,6 @@ module backlight_control_TB;
     #3 ISO = 1;
     #1;
     expect_off();
-    $display("PASS ISO: corte con ambos relojes detenidos");
     restart_without_end();
     enable_and_hold();
 
@@ -74,7 +67,6 @@ module backlight_control_TB;
     #3 RST_BYTE = 1;
     #1;
     expect_off();
-    $display("PASS RST_BYTE: corte sin flancos de byte");
     restart_without_end();
     enable_and_hold();
 
@@ -84,12 +76,12 @@ module backlight_control_TB;
     #3 GLOBAL_RST_N = 0;
     #1;
     expect_off();
-    $display("PASS boton: corte sin relojes; sin rearme antes de nuevo END");
+    $display("PASS backlight: EN=1/PWM=0 tras END; corte sin flancos por ISO, RST_BYTE y botón");
     $finish;
   end
 
   initial begin
-    #10_000_000;
+    #100_000;
     $fatal(1, "Tiempo agotado");
   end
 endmodule

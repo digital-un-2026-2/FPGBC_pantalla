@@ -1,6 +1,7 @@
 // Adaptador lógico: captura en negedge lo presentado antes del flanco.
 // En el negedge que acepta PK_START en el packer, el mux ya selecciona W0.
 // La selección de modo físico y la habilitación de drivers no pasan por aquí.
+// LP_P/LP_N llevan D1 y D0; el PHY genera los símbolos LP del reloj.
 module phy_if (
     input CLK_BYTE,
     input RST_BYTE,  // Síncrono activo en 1.
@@ -10,15 +11,15 @@ module phy_if (
     input [1:0] LP_D0,
     input [15:0] WORD,
 
-    output [2:0] LP_P,
-    output [2:0] LP_N,
+    output [1:0] LP_P,
+    output [1:0] LP_N,
     output [7:0] HS_BYTE0,
     output [7:0] HS_BYTE1
 );
   wire LP_USE_D0;
   wire [1:0] FORCED_PN;
   wire [1:0] HS_SEL;
-  wire [2:0] LP_P_D, LP_N_D;
+  wire [1:0] LP_P_D, LP_N_D;
   wire [7:0] BYTE0_D, BYTE1_D;
 
   phy_if_out_sel out_sel (
@@ -36,7 +37,7 @@ module phy_if (
       .BYTE0_D(BYTE0_D), .BYTE1_D(BYTE1_D)
   );
 
-  reg_0 #(.BITS(6), .RESET_VALUE(6'b111111)) lp_out_reg (
+  reg_0 #(.BITS(4), .RESET_VALUE(4'b1111)) lp_out_reg (
       .clk(CLK_BYTE), .rst(RST_BYTE), .ld(1'b1),
       .reg_in({LP_P_D, LP_N_D}), .reg_out({LP_P, LP_N})
   );

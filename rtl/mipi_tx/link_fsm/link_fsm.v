@@ -1,16 +1,12 @@
-// Control lógico de un paquete LPDT o una línea HS. Los límites por defecto
-// son para simulación, no tiempos de placa. No habilita los drivers físicos.
+// Control lógico de un paquete LPDT o una línea HS. No habilita los drivers físicos.
 module link_fsm #(
-    parameter integer T_LPX = 1,
-    parameter integer T_PREP = 1,
-    parameter integer T_ZERO = 1,
-    parameter integer T_TRAIL = 1,
-    parameter integer C_LINE = 1091,
-    parameter integer T_CLK_START = 0,
-    parameter integer FRAME_MODE = 0,
-    parameter DATA_TIMING = 1'b0,
-    parameter START_CLK_ONCE = 1'b0,
-    parameter integer V_FRONT_PORCH = 22
+    parameter integer T_LPX = 4,
+    parameter integer T_PREP = 3,
+    parameter integer T_ZERO = 7,
+    parameter integer T_TRAIL = 4,
+    parameter integer C_LINE = 1166,
+    parameter integer T_CLK_START = 27,
+    parameter integer V_FRONT_PORCH = 15
 ) (
     input CLK_BYTE,
     input RST_BYTE,  // Síncrono activo en 1: cubrir un ↑ y el ↓ siguiente.
@@ -39,21 +35,17 @@ module link_fsm #(
                    LP01 = 4'd4, LP00_PREP = 4'd5, LP00_ZERO = 4'd6, SOT = 4'd7,
                    DATA0 = 4'd8, DATA = 4'd9, EOT = 4'd10, LP11 = 4'd11, CLK_PRE = 4'd12;
 
-  localparam integer N_DRAIN = 1;  // Latencia de cierre del modelo, por validar con el PHY.
-  localparam integer RGB_TRAIL = DATA_TIMING ? 28 : T_TRAIL;
-  localparam integer N_EOT = N_DRAIN + RGB_TRAIL;
-  localparam integer N_EOT_SYNC = N_DRAIN + T_TRAIL;
-  localparam integer ACTIVE_WORDS = 1083 + ((FRAME_MODE == 2) ? 39 + 2 : (FRAME_MODE ? 8 : 0));
-  localparam integer BLANK_WORDS = (FRAME_MODE == 2) ? 6 : 2;
+  localparam integer N_DRAIN = 1;  // Última palabra registrada en PHY_IF.
+  localparam integer N_EOT = N_DRAIN + T_TRAIL;
+  localparam integer ACTIVE_WORDS = 39 + 1083 + 2;  // Prefijo, RGB con CRC y EoTp.
+  localparam integer BLANK_WORDS = 6;
   localparam integer SOT_DATA_DRAIN = 1 + ACTIVE_WORDS + N_DRAIN;
-  // La preparación inicial queda fuera del periodo LP01→LP01 si CLK sigue activo.
-  localparam integer LINE_CLK_PRE = START_CLK_ONCE ? 0 : T_CLK_START;
+  // La preparación inicial queda fuera del periodo LP01→LP01.
   // La suma ancha permite detectar un presupuesto inviable antes de recortar.
   localparam [34:0] C_ACTIVE = {3'b0, T_LPX} + {3'b0, T_PREP} + {3'b0, T_ZERO}
-                            + {3'b0, SOT_DATA_DRAIN} + {3'b0, RGB_TRAIL} + {3'b0, LINE_CLK_PRE};
+                            + {3'b0, SOT_DATA_DRAIN} + {3'b0, T_TRAIL};
   localparam integer T_GAP = C_LINE - C_ACTIVE[31:0] - 1;  // Un ciclo para LINE_WAIT.
-  localparam integer T_GAP_SYNC = T_GAP + (FRAME_MODE ? ACTIVE_WORDS - BLANK_WORDS : 0)
-                               + (DATA_TIMING ? RGB_TRAIL - T_TRAIL : 0);
+  localparam integer T_GAP_SYNC = T_GAP + ACTIVE_WORDS - BLANK_WORDS;
 
   function integer max_ticks(input integer a, b);
     max_ticks = (a > b) ? a : b;
@@ -71,18 +63,11 @@ module link_fsm #(
   reg [W-1:0] N;
   wire TIMER_DONE;
 
-  generate
-    if (FRAME_MODE) begin : frame
-      wire BURST_START = !RST_BYTE && ENTER_T &&
-                        (START_CLK_ONCE || T_CLK_START == 0 ? STATE == LP01 : STATE == CLK_PRE);
-      frame_timing #(.PANEL_MODE(FRAME_MODE == 2), .V_FRONT_PORCH(V_FRONT_PORCH)) timing (
-          .CLK_BYTE(CLK_BYTE), .RST_BYTE(RST_BYTE), .BURST_START(BURST_START),
-          .BURST_KIND(BURST_KIND)
-      );
-    end else begin : line_only
-      assign BURST_KIND = 2'b10;
-    end
-  endgenerate
+  wire BURST_START = !RST_BYTE && ENTER_T && STATE == LP01;
+  frame_timing #(.V_FRONT_PORCH(V_FRONT_PORCH)) timing (
+      .CLK_BYTE(CLK_BYTE), .RST_BYTE(RST_BYTE), .BURST_START(BURST_START),
+      .BURST_KIND(BURST_KIND)
+  );
 
   link_fsm_timer #(.W(W)) timer (
       .CLK_BYTE(CLK_BYTE),
@@ -106,7 +91,7 @@ module link_fsm #(
         LINE_WAIT: if (PHY_AVAILABLE) begin
           if (INIT_REQ) STATE <= LP_BEGIN;
           else if (VID_REQ && VID_LINE_RDY) begin
-            STATE <= (T_CLK_START == 0 || (START_CLK_ONCE && VIDEO_STARTED)) ? LP01 : CLK_PRE;
+            STATE <= VIDEO_STARTED ? LP01 : CLK_PRE;
             ENTER_T <= 1'b1;
           end
         end
@@ -130,7 +115,7 @@ module link_fsm #(
         SOT: STATE <= DATA0;
         DATA0: STATE <= DATA;
         DATA: if (PK_DONE) begin
-          // CRC ya registrado en PHY_IF; todavía no ha salido del PHY.
+          // El último EoTp ya está registrado en PHY_IF; falta drenarlo.
           STATE <= EOT;
           ENTER_T <= 1'b1;
         end
@@ -197,11 +182,11 @@ module link_fsm #(
           LP_FORCE = 2'b00;
           CLK_REQ = 1'b1;
           CNT_EN = 1'b1;
-          N = (FRAME_MODE && BURST_KIND != 2'b10) ? N_EOT_SYNC[W-1:0] : N_EOT[W-1:0];
+          N = N_EOT[W-1:0];
         end
         LP11: begin
           CNT_EN = 1'b1;
-          N = (FRAME_MODE && BURST_KIND != 2'b10) ? T_GAP_SYNC[W-1:0] : T_GAP[W-1:0];
+          N = (BURST_KIND != 2'b10) ? T_GAP_SYNC[W-1:0] : T_GAP[W-1:0];
         end
         default: begin end
       endcase
@@ -211,12 +196,7 @@ module link_fsm #(
 
 `ifndef SYNTHESIS
   initial begin
-    if (DATA_TIMING && (!FRAME_MODE || T_CLK_START != 0 || T_LPX != 5 ||
-                       T_PREP != 3 || T_ZERO != 7 || T_TRAIL != 4 || C_LINE != 1166))
-      $fatal(1, "DATA_TIMING requiere el perfil aprobado de 1166 ciclos");
-    if (T_CLK_START < 0) $fatal(1, "T_CLK_START debe ser >= 0");
-    if (START_CLK_ONCE && (DATA_TIMING || T_CLK_START == 0))
-      $fatal(1, "START_CLK_ONCE requiere una preparación inicial del reloj");
+    if (T_CLK_START < 1) $fatal(1, "T_CLK_START debe ser >= 1");
     if (T_LPX < 1 || T_PREP < 1 || T_ZERO < 1 || T_TRAIL < 1)
       $fatal(1, "T_LPX, T_PREP, T_ZERO y T_TRAIL deben ser >= 1");
     if (C_LINE < 1 || {3'b0, C_LINE} < C_ACTIVE + 35'd2)

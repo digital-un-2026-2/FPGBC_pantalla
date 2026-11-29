@@ -5,6 +5,8 @@ module hs_packer_TB;
   localparam BYTES_CARGA = PIXELES * 3;
   localparam PALABRAS_CARGA = BYTES_CARGA / 2;
   localparam W_CRC = 2 + PALABRAS_CARGA;
+  localparam W_LAST = W_CRC + 2;
+  localparam PREFIX_WORDS = 39;
 
   reg CLK_BYTE = 0;
   always #10 CLK_BYTE = !CLK_BYTE;
@@ -94,7 +96,7 @@ module hs_packer_TB;
   endfunction
 
   task comprobar_reposo;
-    if (WORD !== 16'h703e || VID_RD !== 1'b0 || PK_DONE !== 1'b0)
+    if (WORD !== 16'h0021 || VID_RD !== 1'b0 || PK_DONE !== 1'b0)
       $fatal(1, "FAIL: reposo sin W0 preparada o con lectura/fin");
   endtask
 
@@ -104,15 +106,16 @@ module hs_packer_TB;
       if (VID_RD !== ((n >= 2) && (n < W_CRC)) || PK_DONE !== 1'b0)
         $fatal(1, "FAIL: antes de capturar W%0d, VID_RD=%b PK_DONE=%b", n, VID_RD, PK_DONE);
       #1;
-      if (palabra_phy[7:0] !== d0 || palabra_phy[15:8] !== d1 || capturas !== n + 2)
+      if (palabra_phy[7:0] !== d0 || palabra_phy[15:8] !== d1 || capturas !== PREFIX_WORDS + n + 2)
         $fatal(1, "FAIL: W%0d D0/D1=%02h/%02h, se esperaba %02h/%02h",
                n, palabra_phy[7:0], palabra_phy[15:8], d0, d1);
-      if (PK_DONE !== (n == W_CRC))
+      if (PK_DONE !== (n == W_LAST))
         $fatal(1, "FAIL: después de capturar W%0d, PK_DONE=%b", n, PK_DONE);
     end
   endtask
 
   task enviar_cabecera;
+    reg [15:0] esperado;
     begin
       @(posedge CLK_BYTE);
       sot_en = 1;
@@ -126,9 +129,21 @@ module hs_packer_TB;
       sot_en = 0;
       captura_word = 1;
       PK_START = 1;
+      for (integer n = 0; n < PREFIX_WORDS; n = n + 1) begin
+        case (n)
+          0: esperado = 16'h0021;
+          1: esperado = 16'h1200;
+          2: esperado = 16'h4419;
+          3: esperado = 16'h1300;
+          38: esperado = 16'hf3b4;
+          default: esperado = 0;
+        endcase
+        comprobar_palabra(n - PREFIX_WORDS, esperado[7:0], esperado[15:8]);
+        @(posedge CLK_BYTE);
+        PK_START = 0;
+      end
       comprobar_palabra(0, 8'h3e, 8'h70);
       @(posedge CLK_BYTE);
-      PK_START = 0;
       comprobar_palabra(1, 8'h08, 8'h13);
     end
   endtask
@@ -140,25 +155,25 @@ module hs_packer_TB;
       esperado = crc_referencia(BYTES_CARGA);
       enviar_cabecera;
       for (p = 0; p < PALABRAS_CARGA; p = p + 1) begin
-        @(posedge CLK_BYTE);
-        PK_START = (p == 13);  // Un pulso durante la carga no reinicia el paquete.
         comprobar_palabra(p + 2, video_mem[2*p], video_mem[2*p + 1]);
       end
       if (WORD !== esperado || VID_RD !== 1'b0 || lecturas !== PALABRAS_CARGA)
         $fatal(1, "FAIL: W1081 no dejó listo el CRC final o hubo %0d lecturas", lecturas);
 
       comprobar_palabra(W_CRC, esperado[7:0], esperado[15:8]);
-      if (WORD !== 16'h0000 || VID_RD !== 1'b0)
-        $fatal(1, "FAIL: se presentó una palabra después de W1082");
+      comprobar_palabra(W_CRC + 1, 8'h08, 8'h0f);
+      comprobar_palabra(W_LAST, 8'h0f, 8'h01);
+      if (VID_RD !== 1'b0)
+        $fatal(1, "FAIL: lectura fuera del paquete RGB");
       @(posedge CLK_BYTE);
       if (PK_DONE !== 1'b1) $fatal(1, "FAIL: LINK_FSM no vio PK_DONE en posedge");
       captura_word = 0;
       @(negedge CLK_BYTE); #1;
       comprobar_reposo;
-      if (capturas !== W_CRC + 2 || palabra_phy !== esperado)
-        $fatal(1, "FAIL: captura adicional después del CRC");
-      $display("PASS: %0d palabras del packer, %0d lecturas, CRC=%04h",
-               W_CRC + 1, lecturas, esperado);
+      if (capturas !== PREFIX_WORDS + W_LAST + 2 || palabra_phy !== 16'h010f)
+        $fatal(1, "FAIL: captura adicional después del EoTp");
+      $display("PASS: %0d palabras del packer, %0d lecturas, CRC=%04h y EoTp",
+               PREFIX_WORDS + W_LAST + 1, lecturas, esperado);
     end
   endtask
 

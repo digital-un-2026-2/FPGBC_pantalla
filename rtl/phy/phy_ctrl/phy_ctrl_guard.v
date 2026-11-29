@@ -1,12 +1,10 @@
 // Corte físico sin CLK_BYTE y estado sincronizado para la lógica.
 // El supervisor aserta RST_BYTE si faltan flancos aunque LOCK_RAW quede alto.
-module phy_ctrl_guard #(
-    parameter [2:0] SAFE_STATE = 3'b000
-) (
+module phy_ctrl_guard (
     input CLK_BYTE,
     input RST_BYTE,
     input LOCK_RAW,
-    input [2:0] STATE,
+    input SAFE,
 
     output LOCK,
     output RUN,
@@ -27,7 +25,7 @@ module phy_ctrl_guard #(
   // El rearme ocurre con la FSM ya en SAFE, no en una fase activa.
   always @(negedge CLK_BYTE or posedge CUT_RAW) begin
     if (CUT_RAW) ARMED <= 1'b0;
-    else if ((STATE == SAFE_STATE) && LOCK && RST_SEEN) ARMED <= 1'b1;
+    else if (SAFE && LOCK && RST_SEEN) ARMED <= 1'b1;
   end
 
   always @(negedge CLK_BYTE) begin
