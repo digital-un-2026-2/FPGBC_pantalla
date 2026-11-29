@@ -1,3 +1,7 @@
+# Reglas de diseño e instrucciones locales para agentes.
+/REGLAS_DISENO_RTL.md
+/AGENTS.md
+
 # Configuración local del editor y temporales de diagrams.net.
 /.nvim/
 .*.drawio.dtmp
