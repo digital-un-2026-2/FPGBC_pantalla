@@ -1,21 +1,22 @@
 # Pantalla FPGBC
 
-Objetivo: mostrar barras RGB888 por MIPI DSI con dos carriles HS y reloj
-diferencial reenviado. El diseño usa `init_sequencer → mipi_tx → phy`;
-LiteX conecta esos bloques a los pines de la FPGA.
+El perfil predeterminado, `panel-pin26-bars-blmax`, muestra barras de colores
+RGB888 de 720 × 720 con brillo máximo en el LCD físico. Usa MIPI DSI con dos
+carriles HS y reloj diferencial reenviado. LiteX conecta
+`init_sequencer → mipi_tx → phy` a los pines de la FPGA.
 
 ```sh
 make test       # prueba rápida del enlace, sin GUI
-make sim        # genera build/panel/fpgbc_white.fst
+make sim        # genera build/panel-pin26-bars-blmax/fpgbc_white.fst
 make wave       # abre esas ondas en GTKWave
-make bitstream  # sintetiza, enruta y audita build/panel/fpgbc_white.fs
+make bitstream  # genera y audita build/panel-pin26-bars-blmax/fpgbc_white.fs
 ```
 
 Hace falta [Pixi](https://pixi.sh/); `make` usa el entorno fijado en `pixi.lock`.
 La prueba corta las pausas DCS solo en el simulador. El bitstream se genera sin
 conectar ni programar la placa.
 
-## Qué emite y qué falta
+## Variante experimental `panel`
 
 - **LP:** D0 envía 11 comandos DCS del [driver LT031MDZ4000][driver]:
   reset por software, configuración del panel, `Sleep Out` y `Display On`.
@@ -33,7 +34,7 @@ conectar ni programar la placa.
   D0, D1 y CLK (440 Mbit/s por carril, reloj de 220 MHz). El retardo del
   reloj desplaza el flanco de muestreo dentro del bit en el modelo.
   Falta confirmar la variante exacta del LCD y medir niveles, terminación y
-  fase en el nodo del panel. Aún no hay imagen verificada.
+  fase en el nodo del panel.
 
 ## Simular el arranque del panel
 
@@ -60,15 +61,13 @@ pin 26 es `OBUF/LVCMOS33`, BANK6, `DRIVE=8`, `SLEW_RATE=SLOW`,
 `PULL_MODE=UP`, según el perfil de fusibles recuperado del original.
 El destino en placa y su función en el LCD siguen sin confirmar.
 
-Las variantes `panel-pin26-white-blmax` y `panel-pin26-bars-blmax` conservan
-el pin 26 y ensayan brillo máximo con 46/47 en `1/0` tras INIT y `0/1` en
-reposo o fallo. El nivel bajo sostenido se deduce de la lógica del original;
-el brillo máximo debe confirmarse en placa.
+`panel-pin26-white-blmax` y el perfil predeterminado `panel-pin26-bars-blmax`
+conservan el pin 26 y usan 46/47 en `1/0` tras INIT y `0/1` en reposo o fallo.
 
 ## Comparación A/B de la inicialización LP
 
 ```sh
-make -j2 test bitstream                      # A: build/panel/fpgbc_white.fs
+make -j2 test bitstream VARIANT=panel         # A: build/panel/fpgbc_white.fs
 make -j2 test bitstream VARIANT=panel-capture # B: build/panel-capture/fpgbc_white.fs
 make -j2 test bitstream VARIANT=panel-capture-clk # C: build/panel-capture-clk/fpgbc_white.fs
 make -j2 test bitstream VARIANT=panel-capture-2120 # D: build/panel-capture-2120/fpgbc_white.fs

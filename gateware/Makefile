@@ -6,13 +6,13 @@ YOSYS ?= yosys
 NEXTPNR ?= yowasp-nextpnr-himbaechel-gowin
 
 ROOT := $(abspath ..)
-BUILD ?= $(ROOT)/build/fpgbc_frame_1168
+BUILD ?= $(ROOT)/build
 PHY := $(ROOT)/phy
 MIPI := $(ROOT)/mipi_tx
 CAPTURE := $(ROOT)/init_sequencer/src/init_mem.hex
 CAPTURE_TABLE := $(ROOT)/build/init_sequencer/init_mem_table.vh
 ROM_GEN := $(ROOT)/init_sequencer/tools/gen_init_mem_table.py
-VARIANT ?= bars
+VARIANT ?= panel-pin26-bars-blmax
 PANEL_743_TAP_VARIANTS := panel-capture-743-tap24 panel-capture-743-tap56
 BL_MAX_VARIANTS := panel-pin26-white-blmax panel-pin26-bars-blmax
 PIN26_VARIANTS := panel-pin26-white panel-pin26-bars $(BL_MAX_VARIANTS)

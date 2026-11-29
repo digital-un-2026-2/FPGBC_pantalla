@@ -159,8 +159,9 @@ class FPGBCWhiteTarget(Module):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "build/fpgbc_frame_1168/bars")
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     epilog="Usa make para seleccionar el perfil funcional.")
+    parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--rom-include", type=Path, default=ROOT / "build/init_sequencer")
     parser.add_argument("--panel-video", action="store_true", help="Modo LT031MDZ4000 de 60 Hz")
     parser.add_argument("--keep-video-clk", action="store_true", help="Sostener CLK entre ráfagas de vídeo")
@@ -175,8 +176,8 @@ def main():
                         help="Conectar el pulso de arranque al pin 26")
     parser.add_argument("--bl-full-active-low", action="store_true",
                         help="Ensayar brillo máximo con PWM activo bajo")
-    pattern = parser.add_mutually_exclusive_group()
-    pattern.add_argument("--bars", action="store_true", help="Barras fijas (predeterminado)")
+    pattern = parser.add_mutually_exclusive_group(required=True)
+    pattern.add_argument("--bars", action="store_true", help="Barras fijas")
     pattern.add_argument("--white", action="store_true", help="Blanco fijo, mismo encuadre")
     parser.add_argument("--delay", action="store_true", help="Ensayar el IODELAY de 32 taps")
     parser.add_argument("--clock-taps", type=int, default=32, help="Taps de IODELAY con --delay (32 por defecto)")
