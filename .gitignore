@@ -2,10 +2,6 @@
 /.nvim/
 .*.drawio.dtmp
 .*.drawio.bkp
-/book_oct27_2026.pdf
-
-# Archivos de trabajo locales, no destinados a GitHub.
-/ejemplo.drawio
 
 # Capturas locales del analizador.
 *.kvdat
@@ -14,10 +10,8 @@
 /.pixi/
 /.toolchain/
 
-# Productos de LiteX, simulaciones y pruebas de entorno.
+# Productos de LiteX y simulaciones.
 /build/
-/build_test/
-/eda_test.log
 *.vcd
 *.fst
 
