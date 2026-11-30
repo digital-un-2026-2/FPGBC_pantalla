@@ -4,6 +4,10 @@
 [PDF](diagrams/system/FPGBC_PSRAM_SCANOUT.pdf) ·
 [Lector](ppu_framebuffer_reader.md) · [Fuente](ppu_video_source.md)
 
+Este documento registra el diseño y la evidencia del PR #28.
+El [scanout segmentado](ppu_psram_burst_segmentation.md) actualiza el perfil
+offline y su verificación.
+
 **Diseño aprobado; diagnóstico implementado.** Target `fpgbc_psram_scanout`, independiente de
 `fpgbc`. El [target de referencia](../gateware/targets/fpgbc.py) conserva el
 productor de prueba; se reproduce con `pixi run make BUILD=build/ppu-test-producer build`
@@ -409,16 +413,18 @@ make psram-test
 make psram-video-model
 make psram-diagnostic PSRAM_BUILD=build/psram-scanout-diagnostic
 make psram-route PSRAM_BUILD=build/psram-scanout-integration \
-  PSRAM_FLAGS='--scanout-enable --cs-limit-cycles 2048'
+  PSRAM_FLAGS=--scanout-enable
 pixi run python -B -m tools.audit.psram_scanout \
   build/psram-scanout-integration/gateware/fpgbc_psram_scanout_routed.json \
   ../FPGBC_digital_UN/scripts/apycula_psram/sip_cst_GW2AR-18C_eLQFP144P.json \
   --dsi-route
 ```
 
-Los dos últimos comandos sólo evalúan el cableado y el timing de la integración,
-con umbral deliberadamente largo **para trabajo offline**. No usar ese
-perfil en placa. `build/psram-scanout/sim/psram_core.vcd` recoge la
+Los dos últimos comandos evalúan el cableado y el timing del perfil
+segmentado **offline** con guarda de 272 ciclos, sin producir un bitstream.
+Para reproducir el perfil de enrutado anterior de selección larga, usar
+`b2c52a2` y `--scanout-enable --cs-limit-cycles 2048`.
+`build/psram-scanout/sim/psram_core.vcd` recoge la
 selección de 19,175 µs; `build/psram-scanout-integration/gateware/route.log`
 y `timing.json` recogen los caminos reportados.
 

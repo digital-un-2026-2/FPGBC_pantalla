@@ -21,7 +21,8 @@ for name in ("adr", "dat_w", "dat_r", "sel", "cyc", "stb", "ack", "we", "cti", "
     signal = getattr(ram.raw_bus, name)
     signal.name_override = f"wb_{name}"
     ports.add(signal)
-for name in ("ready", "idle", "cs_fault", "cs_max", "cs_min_high"):
+for name in ("ready", "idle", "cs_fault", "cs_max", "cs_min_high", "cut", "rst_sys",
+             "accept_read", "core_idle", "core_read_active", "rx_last", "high_ok_sys"):
     signal = getattr(ram, name)
     signal.name_override = name
     ports.add(signal)

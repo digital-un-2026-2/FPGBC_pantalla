@@ -20,7 +20,7 @@ PSRAM_BENCH := sim/integration/ppu_psram
 PSRAM_SIP_MAP := $(abspath $(PSRAM_REF)/scripts/apycula_psram/sip_cst_GW2AR-18C_eLQFP144P.json)
 PSRAM_AUDIT := tools/audit/psram_scanout.py
 
-.PHONY: psram-route psram-synth psram-test psram-video-model psram-diagnostic psram-profile
+.PHONY: psram-route psram-synth psram-test psram-video-model psram-segment-model psram-diagnostic psram-profile
 psram-route: $(PSRAM_TOP)_routed.json
 psram-synth: $(PSRAM_TOP).json
 psram-diagnostic: $(PSRAM_OUT)/fpgbc_psram_diagnostic.fs
@@ -39,6 +39,13 @@ psram-test: $(PSRAM_OUT)/sim/core-4096.vvp $(PSRAM_OUT)/sim/core-272.vvp $(PSRAM
 
 psram-video-model: $(PSRAM_OUT)/sim/core-4096.vvp
 	$(VVP) -N "$<" +video
+
+psram-segment-model: $(PSRAM_OUT)/sim/core-272.vvp $(PSRAM_OUT)/sim/segment-16.vvp $(PSRAM_OUT)/sim/segment-1.vvp
+	cd "$(PSRAM_OUT)/sim" && $(VVP) -N core-272.vvp +segmented +waves
+	$(VVP) -N "$<" +segmented +video +late_wrap
+	$(VVP) -N "$<" +segmented +video +phy_phase_ps=3125 +byte_phase_ps=9000
+	$(VVP) -N "$(PSRAM_OUT)/sim/segment-16.vvp" +segmented
+	$(VVP) -N "$(PSRAM_OUT)/sim/segment-1.vvp" +segmented
 
 $(PSRAM_HW)/init_mem_table.vh: $(CAPTURE) tools/rom/gen_init_mem_table.py
 	@mkdir -p "$(@D)"
@@ -87,6 +94,11 @@ $(PSRAM_OUT)/sim/core-%.vvp: $(PSRAM_BENCH)/psram_core_TB.v $(PSRAM_BENCH)/expor
 	PYTHONPATH=. $(PSRAM_PYTHON) -B $(PSRAM_BENCH)/export_core.py "$(@:.vvp=.v)" "$*"
 	$(PSRAM_YOSYS) -Q -q -p 'read_verilog "$(@:.vvp=.v)"; proc; opt; write_verilog -noattr "$(@:.vvp=_sim.v)"'
 	$(IVERILOG) -g2012 -s psram_core_TB -o "$@" "$(@:.vvp=_sim.v)" $(filter %.v,$^)
+
+$(PSRAM_OUT)/sim/segment-%.vvp: $(PSRAM_OUT)/sim/core-272.vvp \
+		$(PSRAM_BENCH)/psram_core_TB.v $(PSRAM_VIDEO_SIM)
+	$(IVERILOG) -g2012 -s psram_core_TB -Ppsram_core_TB.SEG_WORDS=$* \
+		-o "$@" "$(PSRAM_OUT)/sim/core-272_sim.v" $(filter %.v,$^)
 
 $(PSRAM_OUT)/sim/loader.vvp: $(PSRAM_BENCH)/psram_loader_TB.v rtl/video_source/ppu_psram_loader.v
 	@mkdir -p "$(@D)"

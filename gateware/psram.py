@@ -27,6 +27,11 @@ class PSRAM(Module):
         self.cs_min_high = Signal(16)
         self.rst_sys = Signal()
         self.cut = Signal()
+        self.core_idle = Signal()
+        self.core_read_active = Signal()
+        self.rx_last = Signal()
+        self.high_ok_sys = Signal()
+        self.accept_read = Signal()
         reset_n = Signal()
         raw = SimpleNamespace(
             clk=Signal(2), clk_n=Signal(2), dq=pads.dq, rwds=pads.rwds,
@@ -38,7 +43,9 @@ class PSRAM(Module):
         ram = controller.hyperram
         core, phy = ram.core, ram.phy
         phy_fsm_idle = phy.fsm.ongoing("IDLE")
-        core_fsm_idle = core.fsm.state == core.fsm.encoding["IDLE"]
+        core_state = core.fsm.state
+        core_fsm_idle = core_state == core.fsm.encoding["IDLE"]
+        core_fsm_end = core_state == core.fsm.encoding["END"]
         # Aislar el OEN en la frontera; los MultiReg internos retienen el
         # valor anterior si se para sys2x. Las dos Tristate son DQ y RWDS.
         fragment = controller.get_fragment()
@@ -49,12 +56,14 @@ class PSRAM(Module):
             tristate.oe = tristate.oe & ~self.cut
         self._fragment += fragment
         self.raw_bus = core.bus
-        self.accept_read = core.port.req_valid & core.port.req_ready & ~core.port.req_write
         self.response = core.port.rsp_valid
 
         rst_phy = Signal()
         phy_idle = Signal()
         phy_idle_sys = Signal()
+        high_count = Signal(max=18)
+        high_ok = Signal()
+        rx_output = core.dat_rx_conv.source
         self.comb += [
             ResetSignal("sys").eq(self.rst_sys),
             ResetSignal("sys2x").eq(rst_phy),
@@ -65,9 +74,22 @@ class PSRAM(Module):
             phy_idle.eq(phy_fsm_idle & ~ram.tx_fifo.source.valid
                         & ~ram.rx_fifo.source.valid & ~ram.tx_cdc.source.valid
                         & raw.cs_n[0] & ~pads.ck[0]),
+            self.core_idle.eq(core_fsm_idle),
+            # Se consulta tras aceptar una lectura de scanout; no hay acceso
+            # de carga ni de registros hasta terminar esa época.
+            self.core_read_active.eq(~core_fsm_idle & ~core_fsm_end),
+            self.accept_read.eq(core.port.req_valid & core.port.req_ready & ~core.port.req_write),
+            self.rx_last.eq(rx_output.valid & rx_output.ready & rx_output.last),
+            high_ok.eq(high_count == 17),
         ]
+        # Primer muestreo alto y 16 periodos completos adicionales.
+        self.sync.sys2x += If(
+            self.cut | ~pads.cs_n,
+            high_count.eq(0),
+        ).Elif(high_count != 17, high_count.eq(high_count + 1))
         self.specials += [
             MultiReg(phy_idle, phy_idle_sys),
+            MultiReg(high_ok, self.high_ok_sys),
             Instance(
                 "ppu_psram_guard", p_CS_LOW_LIMIT=cs_low_limit,
                 i_CLK_SYS=ClockSignal("sys"), i_CLK_SYS2X=ClockSignal("sys2x"),
