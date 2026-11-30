@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from migen import ClockSignal, If, Instance, Module, ResetSignal, Signal
+from migen import Cat, ClockSignal, If, Instance, Module, Mux, ResetSignal, Signal
 from migen.fhdl.specials import Tristate
 from migen.genlib.cdc import MultiReg
 from litex.soc.cores.ram.gowin_hyperram import GowinHyperRAM
@@ -32,13 +32,15 @@ class PSRAM(Module):
         self.rx_last = Signal()
         self.high_ok_sys = Signal()
         self.accept_read = Signal()
+        self.trace_sample = Signal(16)
         reset_n = Signal()
         raw = SimpleNamespace(
             clk=Signal(2), clk_n=Signal(2), dq=pads.dq, rwds=pads.rwds,
             cs_n=Signal(2), rst_n=Signal(2),
         )
         controller = GowinHyperRAM(raw, sys_clk_freq=40e6, chip=0, data_width=8,
-                                  clk_ratio="2:1", latency=7, latency_mode="fixed",
+                                  # La traza del SiP al arrancar muestra 2×6 CK.
+                                  clk_ratio="2:1", latency=6, latency_mode="fixed",
                                   cs_high_cycles=9, with_csr=False)
         ram = controller.hyperram
         core, phy = ram.core, ram.phy
@@ -54,6 +56,12 @@ class PSRAM(Module):
             raise ValueError("Cambió la frontera de pads de GowinHyperRAM")
         for tristate in tristates:
             tristate.oe = tristate.oe & ~self.cut
+        dq, rwds = sorted(tristates, key=lambda pad: len(pad.i), reverse=True)
+        self.comb += self.trace_sample.eq(Cat(
+            Mux(dq.oe, dq.o, dq.i), Mux(rwds.oe, rwds.o, rwds.i),
+            pads.ck[0], pads.cs_n[0], dq.oe, rwds.oe,
+            phy.source.valid, phy.source.last, pads.rst_n[0],
+        ))
         self._fragment += fragment
         self.raw_bus = core.bus
         self.response = core.port.rsp_valid
