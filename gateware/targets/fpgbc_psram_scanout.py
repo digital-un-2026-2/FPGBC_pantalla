@@ -1,4 +1,4 @@
-"""Target de placa PSRAM/DSI; por defecto sólo carga y verificación cortas."""
+"""Diagnóstico PSRAM/DSI en placa; scanout segmentado sólo offline."""
 
 import argparse
 from pathlib import Path
@@ -92,9 +92,12 @@ class ScanoutTarget(FPGBCTarget):
                 i_PIX_READY=pix_ready, o_PIX_VALID=pix_valid, o_PIX_RGB565=pix_rgb565,
             ),
         ]
-        active = Signal()
-        legal = Signal()
-        terminal_error = Signal()
+        load_active = Signal()
+        load_legal = Signal()
+        load_error = Signal()
+        segment_cyc = Signal()
+        segment_last = Signal()
+        segment_fault = Signal(2)
         elapsed = Signal(12)
         fault = Signal(2)
         reader_owner = Signal()
@@ -105,29 +108,41 @@ class ScanoutTarget(FPGBCTarget):
         over_budget = Signal(32)
         max_row = Signal(9)
         row = Signal(9)
+        if self.scanout_enable:
+            self.specials += Instance(
+                "ppu_psram_segmenter", i_CLK_SYS=self.cd_sys.clk, i_RST_SYS=scanout_rst,
+                i_ENABLE=reader_owner & ram.ready & ~ram.cut,
+                i_WB_CYC=scanout.cyc, i_WB_STB=scanout.stb,
+                i_WB_LEGAL=(scanout.adr >= FB_WORD) & (scanout.adr < FB_END_WORD) & ~scanout.we,
+                o_WB_ACK=scanout.ack, o_WB_ERR=scanout.err,
+                o_RAW_CYC=segment_cyc, o_RAW_LAST=segment_last,
+                i_RAW_ACK=bus.ack, i_ACCEPT_READ=ram.accept_read,
+                i_CORE_IDLE=ram.core_idle, i_CORE_READ_ACTIVE=ram.core_read_active,
+                i_MEM_IDLE=ram.idle, i_HIGH_OK_SYS=ram.high_ok_sys, i_RX_LAST=ram.rx_last,
+                o_FAULT=segment_fault,
+            )
         self.comb += [
             reader_owner.eq(fb_valid & ~scanout_rst),
-            active.eq(ram.ready & ~ram.cut & Mux(fb_valid, reader_owner & scanout.cyc, load_cyc)),
-            legal.eq((bus.adr >= FB_WORD) & (bus.adr < FB_END_WORD) & (~reader_owner | ~bus.we)),
-            terminal_error.eq(active & (~legal | (elapsed == 2047))),
-            bus.cyc.eq(active & legal),
-            bus.stb.eq(bus.cyc & Mux(reader_owner, scanout.stb, 1)),
+            load_active.eq(ram.ready & ~ram.cut & ~fb_valid & load_cyc),
+            load_legal.eq((load_adr >= FB_WORD) & (load_adr < FB_END_WORD)),
+            load_error.eq(load_active & (~load_legal | (elapsed == 2047))),
+            bus.cyc.eq(Mux(fb_valid, segment_cyc, load_active & load_legal)),
+            bus.stb.eq(bus.cyc),
             bus.we.eq(Mux(reader_owner, scanout.we, load_we)),
             bus.adr.eq(Mux(reader_owner, scanout.adr, load_adr)),
             bus.dat_w.eq(Mux(reader_owner, scanout.dat_w, load_data)),
             bus.sel.eq(Mux(reader_owner, scanout.sel, 15)),
-            bus.cti.eq(Mux(reader_owner, scanout.cti, 0)),
+            bus.cti.eq(Mux(reader_owner, Mux(segment_last, 0b111, scanout.cti), 0)),
             bus.bte.eq(Mux(reader_owner, scanout.bte, 0)),
-            scanout.ack.eq(reader_owner & bus.cyc & bus.stb & bus.ack & ~terminal_error),
-            scanout.err.eq(reader_owner & terminal_error),
             scanout.dat_r.eq(bus.dat_r),
-            load_ack.eq(~fb_valid & bus.cyc & bus.stb & bus.ack & ~terminal_error),
-            load_err.eq(~fb_valid & terminal_error),
+            load_ack.eq(load_active & bus.cyc & bus.ack & ~load_error),
+            load_err.eq(load_error),
         ]
         # elapsed vale 0 en el primer ↑ que ve CYC alto: el lanzamiento
         # registrado ocurrió en el ↑ anterior.
         self.sync += [
-            If(~active, elapsed.eq(0)).Elif(elapsed != 2047, elapsed.eq(elapsed + 1)),
+            If(~Mux(reader_owner, scanout.cyc, load_active), elapsed.eq(0))
+            .Elif(elapsed != 2047, elapsed.eq(elapsed + 1)),
             was_active.eq(scanout.cyc),
             If(~scanout.cyc, beat.eq(0)),
             If(scanout.ack,
@@ -161,7 +176,9 @@ class ScanoutTarget(FPGBCTarget):
                fault.eq(0), armed.eq(0), force_reset.eq(0), injected.eq(0),
                base_ack.eq(0), recovery.eq(0)
             ).Else(
-                If(terminal_error, fault.eq(Mux(legal, 1, 2))).Elif(load_fault, fault.eq(3)),
+                If(segment_fault != 0, fault.eq(segment_fault))
+                .Elif(load_error, fault.eq(Mux(load_legal, 1, 2)))
+                .Elif(load_fault, fault.eq(3)),
                 If(force_reset != 0, force_reset.eq(force_reset - 1)),
                 If(command & (uart.source.data == ord("r")),
                    If((fault != 0) | ram.cs_fault,
@@ -221,13 +238,13 @@ def main():
     parser.add_argument("output_dir", type=Path)
     parser.add_argument("sources", type=Path, nargs="+")
     parser.add_argument("--scanout-enable", action="store_true",
-                        help="requiere un límite CS# del SiP confirmado")
+                        help="perfil offline segmentado, sin bitstream para placa")
     parser.add_argument("--cs-limit-cycles", type=int, default=272)
     args = parser.parse_args()
     if not 0 < args.cs_limit_cycles <= 65535:
         parser.error("el límite CS# debe expresarse en 1..65535 ciclos sys2x")
-    if args.scanout_enable and args.cs_limit_cycles <= 1440:
-        parser.error("la selección de 720 bytes necesita más de 1440 ciclos sys2x")
+    if args.scanout_enable and args.cs_limit_cycles != 272:
+        parser.error("el perfil offline segmentado fija la guarda en 272 ciclos sys2x")
 
     platform = Platform()
     platform.add_extension([
