@@ -31,7 +31,8 @@ module mipi_tx #(
     output [1:0] LP_P,
     output [1:0] LP_N,
     output [7:0] HS_BYTE0,
-    output [7:0] HS_BYTE1
+    output [7:0] HS_BYTE1,
+    output BURST_START
 );
   wire LP_START, LP_DONE, PK_START, PK_DONE, SOT_EN;
   wire [1:0] LP_D0, SEL_OUT, LP_FORCE;
@@ -47,7 +48,8 @@ module mipi_tx #(
       .VID_REQ(VID_REQ), .VID_LINE_RDY(VID_LINE_RDY),
       .READY(READY), .LOCK(LOCK), .HS_REQ(HS_REQ), .CLK_REQ(CLK_REQ),
       .LP_START(LP_START), .LP_DONE(LP_DONE), .PK_START(PK_START), .PK_DONE(PK_DONE),
-      .SEL_OUT(SEL_OUT), .LP_FORCE(LP_FORCE), .SOT_EN(SOT_EN), .BURST_KIND(BURST_KIND)
+      .SEL_OUT(SEL_OUT), .LP_FORCE(LP_FORCE), .SOT_EN(SOT_EN), .BURST_KIND(BURST_KIND),
+      .BURST_START(BURST_START)
   );
 
   lp_tx #(.LP_DIV(LP_DIV)) lp (

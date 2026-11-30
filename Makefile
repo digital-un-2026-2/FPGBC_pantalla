@@ -27,7 +27,7 @@ RTL := $(addprefix $(PHY)/,phy.v clock_ddr.v clock_gen.v dphy_pads.v hs_serializ
 	$(filter-out $(REG),$(sort $(wildcard $(MIPI)/*.v))) \
 	$(sort $(wildcard $(MIPI)/*/*.v)) \
 	$(sort $(wildcard rtl/init_sequencer/*.v)) \
-	$(filter-out $(FRAMEBUFFER_RTL),$(sort $(wildcard rtl/video_source/*.v))) \
+	$(filter-out $(FRAMEBUFFER_RTL) $(wildcard rtl/video_source/ppu_psram_*.v),$(sort $(wildcard rtl/video_source/*.v))) \
 	$(REG) rtl/board/board_control.v rtl/board/panel_startup.v
 
 .PHONY: build configure-gowin test sim wave clean help
@@ -70,6 +70,7 @@ $(BITSTREAM) $(BITSTREAM).review.json &: $(TOP)_routed.json $(AUDIT)
 		mv "$$stage/fpgbc.fs" "$(BITSTREAM)"
 
 include sim/Makefile
+include gateware/targets/psram_scanout.mk
 
 clean:
 	rm -rf -- "$(HW)" "$(SIM_OUT)"
