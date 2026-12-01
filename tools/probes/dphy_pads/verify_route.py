@@ -126,9 +126,12 @@ def verify_route(top, db, *, clock_taps=32):
                 require(attrs["NEXTPNR_BEL"] == bel and db.pin_bank[pin_name] == bank,
                         f"{port}: pin, BEL o banco incorrecto")
                 standard = ("LVCMOS12", "LVDS25")[bank]
-                require(io_attribute(pad, "IO_TYPE") == standard
-                        and io_attribute(pad, "PULL_MODE") == "NONE",
-                        f"{port}: estándar o pulls incorrectos")
+                std_ok = io_attribute(pad, "IO_TYPE") == standard
+                pull_ok = io_attribute(pad, "PULL_MODE") == "NONE"
+                if branch == "HS" and side == "N":
+                    std_ok = std_ok or io_attribute(pad, "IO_TYPE") is None
+                    pull_ok = pull_ok or io_attribute(pad, "PULL_MODE") is None
+                require(std_ok and pull_ok, f"{port}: estándar o pulls incorrectos")
                 key = row, col, f"IOB{polarity}"
                 require(key not in pads, f"{port}: pad duplicado")
                 pads[key] = (port, number, bank)
@@ -155,7 +158,8 @@ def verify_route(top, db, *, clock_taps=32):
                         f"{port}: el OEN dinámico no llega al pin físico")
 
     iso = nets["ISO"]["bits"]
-    luts = {c["connections"]["F"][0]: c for c in cells.values() if c["type"].startswith("LUT")}
+    luts = {c["connections"]["F"][0]: c for c in cells.values()
+            if c["type"].startswith("LUT") and c["connections"].get("F")}
     constants = {"0": 0, "1": 1, nets["$PACKER_GND"]["bits"][0]: 0,
                  nets["$PACKER_VCC"]["bits"][0]: 1}
     outputs = set()

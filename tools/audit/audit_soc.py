@@ -40,7 +40,13 @@ def phy_view(top):
                  and c["connections"].get("O") == bits)
         return cell
 
-    pll = top["cells"]["video_pll"]
+    hclk = cells["forwarded.divider"]["connections"]["HCLKIN"]
+    pll = top["cells"].get("video_pll")
+    if pll is None:
+        plls = [c for c in top["cells"].values()
+                if c["type"] == "rPLL" and c["connections"].get("CLKOUT") == hclk]
+        require(len(plls) == 1, "No se identificó una única PLL de vídeo")
+        pll = plls[0]
     require(pll["type"] == "rPLL", "Falta la PLL de vídeo")
     cells["clocks.pll"] = pll
     alias("CLK_HS", pll["connections"]["CLKOUT"])
