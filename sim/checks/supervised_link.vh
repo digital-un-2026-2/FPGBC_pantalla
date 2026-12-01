@@ -32,7 +32,9 @@
     @(negedge CLK_BYTE);
     if ({RST_BYTE, LOCK_RAW} !== 2'b11) $fatal(1, "No hubo reset y lock en P3 ↓");
     #(SETTLE);
-    if (`TB_SEQ.ADDR !== 8'd0 || `TB_VIDEO.ADDR !== 11'd0 || registered_word !== 16'd0)
+    if (`TB_SEQ.ADDR !== 8'd0 || `TB_VIDEO.FULL !== 2'b00 ||
+        `TB_VIDEO.HEAD_VALID !== 1'b0 || `TB_VIDEO.PIX_IDX !== 9'd0 ||
+        {board.producer.X, board.producer.Y} !== 18'd0 || registered_word !== 16'd0)
       $fatal(1, "El par de rearme no descartó la posición o el paquete anterior");
     if (board.tx.link.timing.NEXT_PERIOD !== 0 ||
         board.tx.BURST_KIND !== 2'b00)

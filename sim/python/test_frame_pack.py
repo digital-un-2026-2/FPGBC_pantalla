@@ -17,21 +17,21 @@ class FrameSerializationTest(unittest.TestCase):
         self.output = Path(self.temp.name) / "frame.fs"
         self.bitmap = bitmatrix.zeros(2, 8)
         self.result = {"db": SimpleNamespace(cmd_hdr=[], cmd_ftr=[]),
-                       "tilemap": {}, "extra_slots": {}}
+                       "tilemap": {}, "extra_slots": {}, "bsram_init_map": None}
 
-    def run_serialization(self, readback=None):
+    def run_serialization(self, readback=None, *, omit_line_ram_init=False):
         def write(path, *args):
             Path(path).write_bytes(b"serialized candidate")
 
         with ExitStack() as stack:
-            stack.enter_context(patch.object(review.pack, "bsram_init_map", None))
             stack.enter_context(patch.object(review.pack.chipdb, "fuse_bitmap", return_value=self.bitmap))
             stack.enter_context(patch.object(review.pack, "header_footer"))
             stack.enter_context(patch.object(review.pack.bslib, "write_bitstream", side_effect=write))
             stack.enter_context(patch.object(review.pack.bslib, "read_bitstream",
                                             return_value=(self.bitmap if readback is None else readback,
                                                           [], [], {})))
-            return review.serialize_checked(self.result, self.output)
+            return review.serialize_checked(self.result, self.output,
+                                            omit_line_ram_init=omit_line_ram_init)
 
     def test_roundtrip_publishes_candidate_and_hash(self):
         report = self.run_serialization()
@@ -65,9 +65,21 @@ class FrameSerializationTest(unittest.TestCase):
         self.assertFalse(self.output.exists())
 
     def test_bsram_is_rejected(self):
-        with patch.object(review.pack, "bsram_init_map", object()):
-            with self.assertRaisesRegex(ValueError, "BSRAM"):
-                review.serialize_checked(self.result, self.output)
+        self.result["bsram_init_map"] = bitmatrix.zeros(2, 8)
+        with self.assertRaisesRegex(ValueError, "BSRAM"):
+            self.run_serialization()
+        self.assertFalse(self.output.exists())
+
+    def test_line_buffer_zero_init_can_be_omitted(self):
+        self.result["bsram_init_map"] = bitmatrix.zeros(2, 8)
+        self.assertTrue(self.run_serialization(omit_line_ram_init=True)["serialized_bitmap_roundtrip"])
+
+    def test_line_buffer_nonzero_init_is_rejected(self):
+        init = bitmatrix.zeros(2, 8)
+        init[0][0] = 1
+        self.result["bsram_init_map"] = init
+        with self.assertRaisesRegex(ValueError, "BSRAM"):
+            self.run_serialization(omit_line_ram_init=True)
         self.assertFalse(self.output.exists())
 
     def test_incomplete_pad_audit_never_serializes(self):

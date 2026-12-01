@@ -57,7 +57,7 @@
   endtask
 
 
-  task automatic decode_frame_words(input integer kind);
+  task automatic decode_frame_words(input integer kind, physical_y);
     integer words, zero_bits, offset, rgb_header, rgb_crc;
     reg [1:0] bits, trail;
     reg [15:0] actual, expected, reference_crc, blank_crc;
@@ -105,7 +105,7 @@
       else if (n == rgb_crc + 2) expected = 16'h010f;
       else begin
         offset = 2 * (n - rgb_header - 2);
-        expected = {rgb_byte(offset + 1), rgb_byte(offset)};
+        expected = {rgb_byte(offset + 1, physical_y), rgb_byte(offset, physical_y)};
         reference_crc = crc_msb_byte(crc_msb_byte(reference_crc, actual[7:0]), actual[15:8]);
       end
       if (actual !== expected)
@@ -133,9 +133,10 @@
       $fatal(1, "Trail insuficiente");
   endtask
 
-  task automatic frame_period(input integer kind, input bit initial_burst, output integer first_lp01);
-    integer reads_before, delta;
+  task automatic frame_period(input integer period, input bit initial_burst, output integer first_lp01);
+    integer kind, reads_before, delta;
     bit clock_was_running;
+    kind = frame_kind(period);
     @(posedge CLK_REQ);
     if (!READY || !LOCK || !INIT_DONE) $fatal(1, "Readmision sin PHY disponible");
     reads_before = total_reads;
@@ -148,7 +149,7 @@
     delta = (kind == 2) ? RGB_PREFIX_WORDS + 2 : -1077;
     fork
       trace_frame_slots(kind == 2, initial_burst, clock_was_running, delta, first_lp01);
-      decode_frame_words(kind);
+      decode_frame_words(kind, period - FIRST_RGB_LINE);
     join
     if (last_clock - data_off < 60.0 + 52.0 * UI)
       $fatal(1, "CLK-POST insuficiente");
@@ -164,7 +165,7 @@
     for (integer f = 0; f < 2; f = f + 1) begin
       active = 0;
       for (integer p = 0; p < FRAME_LINES; p = p + 1) begin
-        frame_period(frame_kind(p), f == 0 && p == 0, first);
+        frame_period(p, f == 0 && p == 0, first);
         if (previous >= 0 && first - previous != C_LINE)
           $fatal(1, "Cuadro %0d periodo %0d: separacion %0d, esperado %0d",
                  f, p, first - previous, C_LINE);
@@ -188,7 +189,7 @@
     integer first, previous;
     previous = -1;
     for (integer p = 0; p <= FIRST_RGB_LINE + 1; p = p + 1) begin
-      frame_period(frame_kind(p), p == 0, first);
+      frame_period(p, p == 0, first);
       if (previous >= 0 && first - previous != C_LINE)
         $fatal(1, "Periodo incorrecto tras rearme");
       previous = first;
