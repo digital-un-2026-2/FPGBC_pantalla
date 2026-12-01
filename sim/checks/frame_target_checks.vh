@@ -9,15 +9,21 @@
     else frame_kind = 1;
   endfunction
 
-  task automatic trace_frame_slots(input bit rgb, initial_burst, clock_was_running, input integer delta,
+  task automatic trace_frame_slots(input bit rgb, initial_burst, clock_was_running, input integer delta, y,
                                    output integer first_lp01);
     reg [1:0] want_dat, want_clk;
     bit dat_on, clk_on, want_ready;
     bit sampled_rd;
+    integer word_index;
     // Indexar desde d27 (=LP01) si ya no hay preparación por línea.
     for (integer d = initial_burst ? 0 : 27; d <= 1144 + delta; d = d + 1) begin
       @(negedge CLK_BYTE);
       sampled_rd = VID_RD;
+      if (sampled_rd && rgb) begin
+        word_index = d - 44 - RGB_PREFIX_WORDS;
+        if (`TB_VIDEO.VID_WORD !== composed_word(y, word_index))
+          $fatal(1, "Fila RGB %0d d%0d: VID_WORD incorrecta antes de ↓", y, d);
+      end
       #1;
       if (sampled_rd !== (rgb && d >= 44 + RGB_PREFIX_WORDS && d < 1124 + RGB_PREFIX_WORDS))
         $fatal(1, "d%0d delta=%0d: lectura fuera del flanco RGB aprobado", d, delta);
@@ -57,8 +63,8 @@
   endtask
 
 
-  task automatic decode_frame_words(input integer kind);
-    integer words, zero_bits, offset, rgb_header, rgb_crc;
+  task automatic decode_frame_words(input integer kind, input integer y);
+    integer words, zero_bits, rgb_header, rgb_crc;
     reg [1:0] bits, trail;
     reg [15:0] actual, expected, reference_crc, blank_crc;
     rgb_header = 1 + RGB_PREFIX_WORDS;  // Incluye SoT.
@@ -104,8 +110,7 @@
       else if (n == rgb_crc + 1) expected = 16'h0f08;
       else if (n == rgb_crc + 2) expected = 16'h010f;
       else begin
-        offset = 2 * (n - rgb_header - 2);
-        expected = {rgb_byte(offset + 1), rgb_byte(offset)};
+        expected = composed_word(y, n - rgb_header - 2);
         reference_crc = crc_msb_byte(crc_msb_byte(reference_crc, actual[7:0]), actual[15:8]);
       end
       if (actual !== expected)
@@ -133,9 +138,10 @@
       $fatal(1, "Trail insuficiente");
   endtask
 
-  task automatic frame_period(input integer kind, input bit initial_burst, output integer first_lp01);
-    integer reads_before, delta;
+  task automatic frame_period(input integer frame, period, input bit initial_burst, output integer first_lp01);
+    integer kind, reads_before, delta, y;
     bit clock_was_running;
+    kind = frame_kind(period);
     @(posedge CLK_REQ);
     if (!READY || !LOCK || !INIT_DONE) $fatal(1, "Readmision sin PHY disponible");
     reads_before = total_reads;
@@ -146,9 +152,10 @@
     end
     track_clock = 1;
     delta = (kind == 2) ? RGB_PREFIX_WORDS + 2 : -1077;
+    y = frame * 720 + period - FIRST_RGB_LINE;
     fork
-      trace_frame_slots(kind == 2, initial_burst, clock_was_running, delta, first_lp01);
-      decode_frame_words(kind);
+      trace_frame_slots(kind == 2, initial_burst, clock_was_running, delta, y, first_lp01);
+      decode_frame_words(kind, y);
     join
     if (last_clock - data_off < 60.0 + 52.0 * UI)
       $fatal(1, "CLK-POST insuficiente");
@@ -164,7 +171,7 @@
     for (integer f = 0; f < 2; f = f + 1) begin
       active = 0;
       for (integer p = 0; p < FRAME_LINES; p = p + 1) begin
-        frame_period(frame_kind(p), f == 0 && p == 0, first);
+         frame_period(f, p, f == 0 && p == 0, first);
         if (previous >= 0 && first - previous != C_LINE)
           $fatal(1, "Cuadro %0d periodo %0d: separacion %0d, esperado %0d",
                  f, p, first - previous, C_LINE);
@@ -178,21 +185,20 @@
       $display("PASS cuadro %0d desde pads: %0d líneas, 720 RGB, CRC verificado, C_LINE=%0d",
                f, FRAME_LINES, C_LINE);
     end
-    track_clock = 0;
     if (total_reads - reads_before != 2 * 720 * 1080)
       $fatal(1, "Lecturas totales incorrectas en dos cuadros");
     $display("PASS dos cuadros: 1555200 lecturas RGB, cero en sincronismos");
   endtask
 
-  task automatic check_first_rgb;
+  task automatic check_first_rgb(input integer frame, lines);
     integer first, previous;
     previous = -1;
-    for (integer p = 0; p <= FIRST_RGB_LINE + 1; p = p + 1) begin
-      frame_period(frame_kind(p), p == 0, first);
+    for (integer p = 0; p < FIRST_RGB_LINE + lines; p = p + 1) begin
+      frame_period(frame, p, frame == 0 && p == 0, first);
       if (previous >= 0 && first - previous != C_LINE)
         $fatal(1, "Periodo incorrecto tras rearme");
       previous = first;
     end
     track_clock = 0;
-    $display("PASS cuadro: VSS, dos lineas RGB con CRC y CLK continuo entre lineas");
+    $display("PASS cuadro: VSS, %0d líneas RGB con CRC y CLK continuo entre líneas", lines);
   endtask

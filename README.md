@@ -1,14 +1,18 @@
 # Pantalla FPGBC
 
 Transmisor MIPI DSI unidireccional en Verilog para la placa FunnyPlaying
-FPGBC con FPGA Gowin GW2AR-LV18EQ144PC8/I7 y LCD de 720 × 720. En placa
-muestra ocho barras RGB888 con brillo máximo. Usa una referencia de 40 MHz,
+FPGBC con FPGA Gowin GW2AR-LV18EQ144PC8/I7 y LCD de 720 × 720.
+Usa una referencia de 40 MHz,
 dos carriles de datos y un par de reloj diferencial.
 
 El top LiteX/Migen integra el prearranque del panel, un secuenciador de
-comandos LP y una fuente de barras sin framebuffer. `mipi_tx` organiza el
-tráfico LP y las ráfagas de vídeo HS; `phy` gobierna los drivers de salida,
-serializa los datos y reenvía el reloj.
+comandos LP y una [imagen RGB888 de 24 × 24](rtl/video_source/video_image.hex)
+ampliada a 720 × 720, con dos sprites de 48 × 48 en el LCD y un HUD que
+arranca en `PUNTOS:0000`. El banco de vídeo prueba las escrituras locales y
+`COMMIT`, que publica sprites y HUD juntos al cambiar de cuadro. La prioridad de
+los píxeles opacos es HUD, sprite 0, sprite 1 y fondo. `mipi_tx`
+organiza el tráfico LP y las ráfagas de vídeo HS; `phy` gobierna los
+drivers de salida, serializa los datos y reenvía el reloj.
 
 ## Entorno, compilación y carga
 
@@ -27,6 +31,9 @@ mediante openFPGALoader y un FT232RL. La carga es volátil y no escribe la
 flash. Consulta el [cableado](docs/hardware.md#programador) antes de conectar
 el programador.
 
+Para cambiar la imagen, edita `rtl/video_source/video_image.hex` y recompila.
+Consulta el [formato de las palabras](docs/desarrollo.md#imagen-de-prueba).
+
 ## Simulación y mantenimiento
 
 ```sh
@@ -43,7 +50,7 @@ genera ondas en `build/sim/`; `wave` abre las ondas generadas en GTKWave.
 
 ## Repositorio
 
-- [`rtl/`](rtl/): transmisor, fuente de barras, PHY y control de placa.
+- [`rtl/`](rtl/): transmisor, fuente de vídeo, PHY y control de placa.
 - [`gateware/`](gateware/), [`constraints/`](constraints/): integración LiteX/Migen, pinout y restricciones.
 - [`sim/`](sim/), [`tools/`](tools/): bancos, modelos y utilidades de desarrollo.
 

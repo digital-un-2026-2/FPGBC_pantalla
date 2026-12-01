@@ -1187,6 +1187,7 @@
         <mxCell id="302" value="Terminales de igual nombre y color = misma red. Trazo fino: 1 bit; grueso: bus. ↑ / ↓: flanco activo." style="shape=rectangle;rounded=0;whiteSpace=wrap;html=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=15;fontColor=#14212a;align=left;verticalAlign=middle;spacing=5;fontStyle=0;strokeWidth=1.2;" parent="1" vertex="1">
           <mxGeometry x="40" y="1260" width="1350" height="28" as="geometry" />
         </mxCell>
+        <mxCell id="303" value="sprite_table recibe escrituras de motion;&#10;conexión local detallada en la página 2." style="text;html=0;whiteSpace=wrap;fontSize=14;fontColor=#14212a;align=center;" parent="1" vertex="1"><mxGeometry x="260" y="1083" width="267" height="44" as="geometry" /></mxCell>
       </root>
     </mxGraphModel>
   </diagram>
@@ -1279,7 +1280,7 @@
         <mxCell id="26" value="VIDEO_SOURCE" style="shape=rectangle;rounded=0;whiteSpace=wrap;html=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=17;fontColor=#14212a;align=center;verticalAlign=middle;spacing=5;fontStyle=1;strokeWidth=1.2;" parent="1" vertex="1">
           <mxGeometry x="869" y="379" width="262" height="26" as="geometry" />
         </mxCell>
-        <mxCell id="27" value="CLK_BYTE ↓&#10;Barras RGB888 sin memoria" style="shape=rectangle;rounded=0;whiteSpace=wrap;html=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=15;fontColor=#14212a;align=center;verticalAlign=middle;spacing=5;fontStyle=0;strokeWidth=1.2;" parent="1" vertex="1">
+        <mxCell id="27" value="CLK_BYTE ↓ · RGB888&#10;Fondo, scene_commit, sprites y HUD&#10;WRITE_HUD = 0 en placa" style="shape=rectangle;rounded=0;whiteSpace=wrap;html=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=15;fontColor=#14212a;align=center;verticalAlign=middle;spacing=5;fontStyle=0;strokeWidth=1.2;" parent="1" vertex="1">
           <mxGeometry x="871" y="404" width="258" height="82" as="geometry" />
         </mxCell>
         <mxCell id="28" value="" style="edgeStyle=segmentEdgeStyle;rounded=0;html=0;strokeColor=#a03b46;strokeWidth=1.15;endArrow=block;endFill=1;endSize=6;" parent="1" edge="1">
@@ -1352,12 +1353,16 @@
         <mxCell id="42" value="HS_REQ" style="shape=rectangle;rounded=0;whiteSpace=wrap;html=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=13;fontColor=#a84980;align=center;verticalAlign=middle;spacing=5;fontStyle=0;strokeWidth=1.2;" parent="1" vertex="1">
           <mxGeometry x="1063.0" y="693.0" width="280" height="22" as="geometry" />
         </mxCell>
-        <mxCell id="43" value="CLK_BYTE y RST_BYTE son comunes a sec, vídeo, TX, control de placa y PHY; el prearranque recibe CUT=RST_BYTE || ISO. INIT_ENABLE libera las dos compuertas del handshake LP." style="shape=rectangle;rounded=0;whiteSpace=wrap;html=0;fillColor=#f7fafc;strokeColor=#a1b1bd;fontFamily=Arial;fontSize=15;fontColor=#14212a;align=left;verticalAlign=middle;spacing=5;fontStyle=0;strokeWidth=1.2;" parent="1" vertex="1">
+        <mxCell id="43" value="CLK_BYTE y RST_BYTE son comunes a sec, vídeo, demo, TX, control de placa y PHY; el prearranque recibe CUT=RST_BYTE || ISO. INIT_ENABLE libera las dos compuertas del handshake LP." style="shape=rectangle;rounded=0;whiteSpace=wrap;html=0;fillColor=#f7fafc;strokeColor=#a1b1bd;fontFamily=Arial;fontSize=15;fontColor=#14212a;align=left;verticalAlign=middle;spacing=5;fontStyle=0;strokeWidth=1.2;" parent="1" vertex="1">
           <mxGeometry x="65" y="785" width="1280" height="44" as="geometry" />
         </mxCell>
         <mxCell id="44" value="ISO corta los pads sin reloj. INIT_DONE habilita vídeo y, tras sincronizarse con CLK_REF, el backlight (BL_EN=1 y BL_PWM=0, brillo máximo)." style="shape=rectangle;rounded=0;whiteSpace=wrap;html=0;fillColor=#f7fafc;strokeColor=#a1b1bd;fontFamily=Arial;fontSize=15;fontColor=#14212a;align=left;verticalAlign=middle;spacing=5;fontStyle=0;strokeWidth=1.2;" parent="1" vertex="1">
           <mxGeometry x="65" y="844" width="1280" height="44" as="geometry" />
         </mxCell>
+        <mxCell id="45" value="sprite_demo_motion · CLK_BYTE ↓" style="whiteSpace=wrap;fillColor=#e9efcf;strokeColor=#526674;fontSize=15;" parent="1" vertex="1"><mxGeometry x="864" y="274" width="272" height="38" as="geometry" /></mxCell>
+        <mxCell id="46" value="CMD_READY" style="edgeStyle=segmentEdgeStyle;strokeColor=#277a77;endArrow=block;labelBackgroundColor=#ffffff;fontSize=13;" parent="1" edge="1"><mxGeometry relative="1" as="geometry"><mxPoint x="905" y="375" as="sourcePoint" /><mxPoint x="905" y="312" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="47" value="" style="edgeStyle=segmentEdgeStyle;strokeColor=#985619;strokeWidth=2;endArrow=block;" parent="1" edge="1"><mxGeometry relative="1" as="geometry"><mxPoint x="982" y="312" as="sourcePoint" /><mxPoint x="982" y="375" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="48" value="CMD_VALID, SET_SPRITE, COMMIT&#10;SPR_ID, SPR_X/Y[7:0], SPR_COLOR[23:0]&#10;SPR_PATTERN, SPR_ENABLE" style="text;html=0;fillColor=none;strokeColor=none;fontColor=#985619;fontSize=13;align=left;" parent="1" vertex="1"><mxGeometry x="992" y="313" width="252" height="60" as="geometry" /></mxCell>
       </root>
     </mxGraphModel>
   </diagram>

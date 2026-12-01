@@ -15,6 +15,9 @@ PHY := rtl/phy
 MIPI := rtl/mipi_tx
 CAPTURE := rtl/init_sequencer/init_mem.hex
 ROM := $(HW)/init_mem_table.vh
+VIDEO_IMAGE := rtl/video_source/video_image.hex
+BACKGROUND := $(HW)/background_rgb.hex
+VIDEO_ROMS := sprite_pattern.hex sprite_fixed_pattern.hex hud_font.hex
 TARGET := gateware/targets/fpgbc.py
 AUDIT := $(wildcard tools/audit/*.py) tools/probes/dphy_pads/verify_route.py
 
@@ -40,11 +43,31 @@ $(ROM): $(CAPTURE) tools/rom/gen_init_mem_table.py Makefile
 	@mkdir -p "$(@D)"
 	$(PYTHON) tools/rom/gen_init_mem_table.py "$@" --capture "$<"
 
+$(BACKGROUND): $(VIDEO_IMAGE) tools/rom/gen_background_rom.py
+	@mkdir -p "$(@D)"
+	$(PYTHON) tools/rom/gen_background_rom.py "$<" "$@"
+
+$(OUT)/sim/background_rgb.hex: $(BACKGROUND)
+	@mkdir -p "$(@D)"
+	cp "$<" "$@"
+
+$(OUT)/sim/video_image.hex: $(VIDEO_IMAGE)
+	@mkdir -p "$(@D)"
+	cp "$<" "$@"
+
+$(addprefix $(HW)/,$(VIDEO_ROMS)): $(HW)/%: rtl/video_source/%
+	@mkdir -p "$(@D)"
+	cp "$<" "$@"
+
+$(addprefix $(OUT)/sim/,$(VIDEO_ROMS)): $(OUT)/sim/%: rtl/video_source/%
+	@mkdir -p "$(@D)"
+	cp "$<" "$@"
+
 $(TOP).v $(TOP).ys $(TOP).cst &: $(TARGET) gateware/platforms/fpgbc.py $(RTL) \
 		$(sort $(dir $(RTL))) Makefile pixi.lock
 	$(PYTHON) -B -m gateware.targets.fpgbc "$(HW)" $(RTL)
 
-$(TOP).json: $(TOP).v $(TOP).ys $(ROM)
+$(TOP).json: $(TOP).v $(TOP).ys $(ROM) $(BACKGROUND) $(addprefix $(HW)/,$(VIDEO_ROMS))
 	@echo "Síntesis: $(HW)/synth.log"
 	cd "$(HW)" && $(YOSYS) -Q -q -l synth.log -s "$(@F:.json=.ys)"
 

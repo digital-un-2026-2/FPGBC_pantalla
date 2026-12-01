@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from migen import ClockDomain, Instance, Module, Signal
+from migen import ClockDomain, Constant, Instance, Module, Signal
 
 from gateware.platforms.fpgbc import Platform
 
@@ -39,6 +39,15 @@ class FPGBCTarget(Module):
             Signal(name=name) for name in ("vid_req", "vid_line_rdy", "vid_rd")
         )
         vid_word = Signal(16, name="vid_word")
+        cmd_ready = Signal(name="cmd_ready")
+        scene_cmd = {
+            name: Signal(width, name=name.lower())
+            for name, width in (
+                ("CMD_VALID", 1), ("SET_SPRITE", 1), ("COMMIT", 1),
+                ("SPR_ID", 1), ("SPR_X", 8), ("SPR_Y", 8),
+                ("SPR_COLOR", 24), ("SPR_PATTERN", 1), ("SPR_ENABLE", 1),
+            )
+        }
         ready, lock, hs_req, clk_req = (
             Signal(name=name) for name in ("ready", "lock", "hs_req", "clk_req")
         )
@@ -84,8 +93,13 @@ class FPGBCTarget(Module):
                      o_INIT_REQ=seq_req, i_INIT_READY=init_ready, i_INIT_NEXT=init_next,
                      o_INIT_LAST=init_last, o_INIT_BYTE=init_byte, i_INIT_DONE_TX=init_done_tx,
                      o_INIT_DONE=init_done, o_PREPARE_CLK=prepare_clk),
+            Instance("sprite_demo_motion", name="motion", **byte_domain, i_CMD_READY=cmd_ready,
+                     **{f"o_{name}": signal for name, signal in scene_cmd.items()}),
             Instance("video_source", name="video", **byte_domain, i_INIT_DONE=init_done, i_VID_RD=vid_rd,
-                     o_VID_REQ=vid_req, o_VID_LINE_RDY=vid_line_rdy, o_VID_WORD=vid_word),
+                     i_WRITE_HUD=0, i_HUD_COL=Constant(0, 4), i_HUD_CHAR=Constant(0, 8),
+                     o_VID_REQ=vid_req, o_VID_LINE_RDY=vid_line_rdy, o_VID_WORD=vid_word,
+                     o_CMD_READY=cmd_ready,
+                     **{f"i_{name}": signal for name, signal in scene_cmd.items()}),
             Instance("mipi_tx", name="tx", **byte_domain,
                      i_INIT_REQ=init_req, o_INIT_READY=tx_ready, o_INIT_DONE_TX=init_done_tx,
                      i_INIT_BYTE=init_byte, i_INIT_LAST=init_last, o_INIT_NEXT=init_next,

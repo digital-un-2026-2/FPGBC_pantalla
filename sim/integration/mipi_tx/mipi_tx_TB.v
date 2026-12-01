@@ -252,26 +252,7 @@ module mipi_tx_TB #(
              etapa, PACKETS, bytes_seen, PACKETS);
   endtask
 
-  // Referencia por píxel y componente, no por fase de palabra del RTL.
-  function automatic [7:0] rgb_byte(input integer index);
-    reg [23:0] rgb;
-    case (index / (90 * 3))
-      0: rgb = 24'hf0e0d0;
-      1: rgb = 24'hf0e030;
-      2: rgb = 24'h10e0d0;
-      3: rgb = 24'h10e030;
-      4: rgb = 24'hf020d0;
-      5: rgb = 24'hf02030;
-      6: rgb = 24'h1020d0;
-      7: rgb = 24'h102030;
-      default: rgb = 24'hxxxxxx;
-    endcase
-    case (index % 3)
-      0: rgb_byte = rgb[23:16];
-      1: rgb_byte = rgb[15:8];
-      default: rgb_byte = rgb[7:0];
-    endcase
-  endfunction
+  `include "video_image.vh"
 
   // Referencia bit a bit en representación MSB (0x1021), entrada LSB
   // primero y reflexión al final; no llama a la lógica 0x8408 del DUT.
