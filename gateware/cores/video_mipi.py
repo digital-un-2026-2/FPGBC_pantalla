@@ -74,14 +74,14 @@ def mipi_dsi_sources():
     return sorted({path for pattern in patterns for path in RTL_DIR.glob(pattern)})
 
 
-def write_init_table(include_dir, capture=INIT_CAPTURE):
-    """Genera ``init_mem_table.vh`` (ROM LPDT) a partir de la captura validada."""
-    from tools.rom.gen_init_mem_table import captured_words, rom_case
-
-    path = Path(include_dir) / "init_mem_table.vh"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(rom_case(captured_words(Path(capture))), encoding="ascii", newline="\n")
-    return path
+#def write_init_table(include_dir, capture=INIT_CAPTURE):
+#    """Genera ``init_mem_table.vh`` (ROM LPDT) a partir de la captura validada."""
+#    from tools.rom.gen_init_mem_table import captured_words, rom_case
+#
+#    path = Path(include_dir) / "init_mem_table.vh"
+#    path.parent.mkdir(parents=True, exist_ok=True)
+#    path.write_text(rom_case(captured_words(Path(capture))), encoding="ascii", newline="\n")
+#    return path
 
 
 class VideoMIPIDSILink(LiteXModule):
@@ -180,14 +180,14 @@ class VideoGowinMIPIDSIPHY(LiteXModule):
     pads : registro con ``lp_{d0,d1,clk}_{p,n}`` y ``hs_{d0,d1,clk}_{p,n}``.
     clock_domain : dominio de bytes (55 MHz, CLKOUTD÷4 de la PLL de vídeo).
     hs_clock_domain : dominio serie (220 MHz, CLKOUT de la misma PLL).
-    ref_clock_domain : 40 MHz de placa para el pulso de ``panel_startup``.
+    sys_clock_domain : 40 MHz de placa para el pulso de ``panel_startup``.
     lock : lock asíncrono de la PLL de vídeo; aísla los pads al perderse.
     hres, scale : píxeles de origen por línea y réplica (``hres*scale == 720``).
     panel_ctrl : pad del pulso de arranque del LCD (pin 26), opcional.
     backlight : registro con ``en`` y ``pwm`` (activo bajo), opcional.
     """
     def __init__(self, platform, pads, include_dir=None, clock_domain="mipi_byte",
-                 hs_clock_domain="mipi_hs", ref_clock_domain="ref", lock=None,
+                 hs_clock_domain="mipi_hs", sys_clock_domain="sys", lock=None,
                  hres=360, scale=2, panel_ctrl=None, backlight=None):
         self.link = link = VideoMIPIDSILink(clock_domain=clock_domain, hres=hres, scale=scale)
         self.sink = link.sink
@@ -206,7 +206,7 @@ class VideoGowinMIPIDSIPHY(LiteXModule):
         if platform is not None:
             if include_dir is None:
                 raise ValueError("include_dir es obligatorio para generar la ROM LPDT")
-            write_init_table(include_dir)
+            #write_init_table(include_dir)
             platform.add_verilog_include_path(str(Path(include_dir).resolve()))
             for source in mipi_dsi_sources():
                 platform.add_source(str(source))
@@ -250,7 +250,7 @@ class VideoGowinMIPIDSIPHY(LiteXModule):
                 o_PREPARE_CLK  = prepare_clk,
             ),
             Instance("panel_startup", name="dsi_startup",
-                i_CLK_REF       = ClockSignal(ref_clock_domain),
+                i_CLK_REF       = ClockSignal(sys_clock_domain),
                 i_CLK_BYTE      = clk_byte,
                 i_CUT           = cut,
                 i_LP_DRIVEN     = lp_driven,

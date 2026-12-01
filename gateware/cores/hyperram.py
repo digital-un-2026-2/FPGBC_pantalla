@@ -10,44 +10,12 @@ retiene la petición siguiente hasta ver CS# alto, el core cierra el comando
 de estados internos del core.
 """
 
-from types import SimpleNamespace
-
 from migen import If, Signal
 from migen.genlib.cdc import MultiReg
 
-from litex.build.generic_platform import IOStandard, Pins
 from litex.gen import LiteXModule
 from litex.soc.cores.ram.gowin_hyperram import GowinHyperRAM
 from litex.soc.interconnect import wishbone
-
-
-# Puertos del canal 0 del SiP. Los nombres deben coincidir con sip_cst de la
-# chipdb de Apicula; los escalares se renombran a [0] tras la síntesis.
-SIP_PSRAM_PORTS = {
-    "clk":   ("O_psram_ck", 1),
-    "clk_n": ("O_psram_ck_n", 1),
-    "cs_n":  ("O_psram_cs_n", 1),
-    "rst_n": ("O_psram_reset_n", 1),
-    "dq":    ("IO_psram_dq", 8),
-    "rwds":  ("IO_psram_rwds", 1),
-}
-
-
-def add_sip_psram_extension(platform):
-    """Declara los pads SiP (sin pines externos) y su estándar de 1,8 V."""
-    platform.add_extension([
-        (name, 0, Pins(*(["X"] * size)), *([IOStandard("LVCMOS18")] if size > 1 else []))
-        for name, size in SIP_PSRAM_PORTS.values()
-    ])
-    for name, size in SIP_PSRAM_PORTS.values():
-        if size == 1:
-            platform.add_platform_command(f'IO_PORT "{name}[0]" IO_TYPE=LVCMOS18;')
-
-
-def request_sip_psram(platform):
-    return SimpleNamespace(**{field: platform.request(name)
-                              for field, (name, _) in SIP_PSRAM_PORTS.items()})
-
 
 class HyperRAMBurstLimiter(LiteXModule):
     """Acota a ``max_beats`` los ACK Wishbone dentro de una misma selección CS#.
@@ -97,9 +65,9 @@ class SiPPSRAM(LiteXModule):
     Valores por defecto del diagnóstico validado en placa: PHY 2:1 sobre
     ``sys2x``, latencia fija 6 (traza de arranque 2×6 CK) y 9 ciclos de CS# alto.
     """
-    def __init__(self, pads, sys_clk_freq, max_beats=20, latency=6, cs_high_cycles=9):
-        self.ram = GowinHyperRAM(pads, sys_clk_freq=sys_clk_freq, chip=0, data_width=8,
-                                 clk_ratio="2:1", latency=latency, latency_mode="fixed",
+    def __init__(self, pads, sys_clk_freq, data_width = 8,clk_ratio="2:1", max_beats=20, latency=6, cs_high_cycles=9):
+        self.ram = GowinHyperRAM(pads, sys_clk_freq=sys_clk_freq, chip=0, data_width=data_width,
+                                 clk_ratio=clk_ratio, latency=latency, latency_mode="fixed",
                                  cs_high_cycles=cs_high_cycles, with_csr=False)
         self.limiter = HyperRAMBurstLimiter(self.ram.bus, pads.cs_n[0], max_beats=max_beats)
         self.bus = self.limiter.bus
