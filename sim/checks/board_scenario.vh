@@ -51,12 +51,12 @@
     fork
       check_backlight();
       begin
-         // La regresión extendida sigue la demo hasta después de salir del cruce.
+          // Verifica el área completa de los sprites (Y lógica 10 a 25).
          if ($test$plusargs("full_frames")) begin
            check_frames();
-           check_first_rgb(2, 21 * 6 + 1);
+           check_first_rgb(2, 26 * 6);
          end else
-           check_first_rgb(0, 21 * 6 + 1);
+           check_first_rgb(0, 26 * 6);
       end
     join
     $display("PASS TOP: trafico desde pads y control de backlight");

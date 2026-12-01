@@ -120,18 +120,21 @@ class FPGBCTarget(Module):
     @staticmethod
     def scene_video(byte_domain, video_ports):
         cmd_ready = Signal(name="cmd_ready")
+        frame_advance = Signal(name="frame_advance")
         scene_cmd = {
             name: Signal(width, name=name.lower())
             for name, width in (
                 ("CMD_VALID", 1), ("SET_SPRITE", 1), ("COMMIT", 1),
-                ("SPR_ID", 1), ("SPR_X", 8), ("SPR_Y", 8),
-                ("SPR_COLOR", 24), ("SPR_PATTERN", 1), ("SPR_ENABLE", 1),
+                ("SPR_ID", 2), ("SPR_X", 8), ("SPR_Y", 8),
+                ("SPR_COLOR", 24), ("SPR_PATTERN", 2), ("SPR_ENABLE", 1),
             )
         }
         return [
             Instance("sprite_demo_motion", name="motion", **byte_domain, i_CMD_READY=cmd_ready,
+                     i_FRAME_ADVANCE=frame_advance,
                      **{f"o_{name}": signal for name, signal in scene_cmd.items()}),
             Instance("video_source", name="video", **video_ports, o_CMD_READY=cmd_ready,
+                     o_FRAME_ADVANCE=frame_advance,
                      i_WRITE_HUD=0, i_HUD_COL=Constant(0, 4), i_HUD_CHAR=Constant(0, 8),
                      **{f"i_{name}": signal for name, signal in scene_cmd.items()}),
         ]

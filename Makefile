@@ -17,7 +17,8 @@ CAPTURE := rtl/init_sequencer/init_mem.hex
 ROM := $(HW)/init_mem_table.vh
 VIDEO_IMAGE := rtl/video_source/video_image.hex
 BACKGROUND := $(HW)/background_rgb.hex
-VIDEO_ROMS := sprite_pattern.hex sprite_fixed_pattern.hex hud_font.hex
+SPRITE_ROMS := sprite_pattern.hex sprite_fixed_pattern.hex sprite_cannon.hex
+VIDEO_ROMS := $(SPRITE_ROMS) hud_font.hex
 TARGET := gateware/targets/fpgbc.py
 AUDIT := $(wildcard tools/audit/*.py) tools/probes/dphy_pads/verify_route.py
 

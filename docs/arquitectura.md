@@ -28,7 +28,7 @@ un nombre y color repetidos identifican la misma red en la página.
 |---|---|---|---|
 | Sistema | `FPGBC_TOP`: conexiones, arranque, vídeo y dominios | [Editable](diagrams/system/FPGBC_TOP.drawio) | [PDF](diagrams/system/FPGBC_TOP.pdf) |
 | Inicialización | `INIT_SEQUENCER`: CTRL, A_COUNT, D_COUNT, ROM, FSM y flujo | [Editable](diagrams/init_sequencer/INIT_SEQUENCER.drawio) | [PDF](diagrams/init_sequencer/INIT_SEQUENCER.pdf) |
-| Demo autónoma | `VIDEO_SOURCE`: raster, ROM de fondo, tabla de dos sprites, HUD y empaquetado RGB888 | [Editable](diagrams/video_source/VIDEO_SOURCE.drawio) | [PDF](diagrams/video_source/VIDEO_SOURCE.pdf) |
+| Demo autónoma | `VIDEO_SOURCE`: raster, ROM de fondo, tabla de tres sprites, HUD y empaquetado RGB888 | [Editable](diagrams/video_source/VIDEO_SOURCE.drawio) | [PDF](diagrams/video_source/VIDEO_SOURCE.pdf) |
 | Scanout PPU | `PPU_VIDEO_SOURCE`: búfer por línea, escalado ×2 y empaquetado RGB888 | [Editable](diagrams/video_source/PPU_VIDEO_SOURCE.drawio) | [PDF](diagrams/video_source/PPU_VIDEO_SOURCE.pdf) |
 | Transmisor DSI | `MIPI_TX`: conexiones LP y HS | [Editable](diagrams/mipi_tx/MIPI_TX.drawio) | [PDF](diagrams/mipi_tx/MIPI_TX.pdf) |
 | Transmisor DSI | `LINK_FSM`: arbitraje, temporizador, FSM y flujo | [Editable](diagrams/mipi_tx/LINK_FSM.drawio) | [PDF](diagrams/mipi_tx/LINK_FSM.pdf) |
@@ -97,25 +97,29 @@ El TX consume `VID_WORD` anterior a ese flanco.
 [`sprite_layer`](../rtl/video_source/sprite_layer.v) usa las coordenadas
 actuales `PIX_X/Y` (7 bits sin signo) y el origen `SPR_X/Y` (8 bits con signo).
 Calcula `dx/dy` con signo en 9 bits (rango completo −127…255) y comprueba
-`0 ≤ dx,dy < 8` antes de aceptar el bit del patrón. `{SPR_PATTERN, dy[2:0]}`
-selecciona una de las 16 filas de ROM: `sprite_pattern.hex` (0) o
-`sprite_fixed_pattern.hex` (1). `dx` selecciona su bit de izquierda a
-derecha, del bit 7 al 0. `SPR_OPAQUE` requiere cobertura, `SPR_ENABLE` y un bit a 1;
-`SPR_RGB` lleva `SPR_COLOR`, incluso si es negro. Las dos instancias reciben
-el mismo `PIX_X/Y`. Cada caja de 8 × 8 cubre 48 × 48 píxeles del LCD.
+`0 ≤ dx,dy < 16`. `{SPR_PATTERN[1:0], dy[3:1]}` selecciona una de las 24
+filas de ROM: `sprite_pattern.hex` (0), `sprite_fixed_pattern.hex` (1) o
+`sprite_cannon.hex` (2). `dx[3:1]` selecciona el bit de izquierda a derecha.
+`SPR_OPAQUE` requiere cobertura, `SPR_ENABLE`, patrón válido y un bit a 1;
+`SPR_RGB` lleva `SPR_COLOR`, incluso si es negro. Las tres instancias reciben
+el mismo `PIX_X/Y`. Cada punto del patrón de 8 × 8 se duplica en ambos ejes
+para cubrir una caja de 16 × 16 en el raster lógico, 96 × 96 en el LCD.
 
-[`sprite_table`](../rtl/video_source/sprite_table.v) guarda dos entradas de
-42 bits en cada banco (pendiente y visible): X e Y con signo de 8 bits,
-`SPR_COLOR[23:0]`, `SPR_PATTERN` y `SPR_ENABLE`. En cada ↓ de `CLK_BYTE`
-con `SPR_WR = 1`, toma la entrada completa para el pendiente `SPR_ID` (0 o 1).
-Con `SPR_APPLY = 1`, ambos pendientes anteriores al flanco pasan al visible
-en paralelo. Las capas leen únicamente las dos entradas visibles.
+[`sprite_table`](../rtl/video_source/sprite_table.v) guarda tres entradas de
+43 bits en cada banco (pendiente y visible): X e Y con signo de 8 bits,
+`SPR_COLOR[23:0]`, `SPR_PATTERN[1:0]` y `SPR_ENABLE`. En cada ↓ de `CLK_BYTE`
+con `SPR_WR = 1`, toma la entrada completa para el pendiente `SPR_ID[1:0]`
+(0, 1 o 2; 3 no escribe). Con `SPR_APPLY = 1`, copia en paralelo las tres
+entradas pendientes anteriores al flanco al banco visible.
 
-`RST_BYTE` alto en ↓ restaura ambos bancos: sprite 0 en (17,13), RGB
-`ff40a0`, patrón 0; sprite 1 en (25,13), RGB `20e0ff`, patrón 1. Ambos
-empiezan habilitados. En placa, `sprite_demo_motion` alterna `SET_SPRITE` y
-`COMMIT` por la interfaz local; espera `CMD_READY` antes de cada transferencia.
-Los X publicados para el sprite 0 siguen siendo 25, 33, …, 105, 17.
+`RST_BYTE` alto en ↓ restaura los tres sprites habilitados, en Y=10:
+invasor rosa (X=12, patrón 0), platillo rojo (X=65, patrón 1) y cañón
+naranja (X=89, patrón 2).
+En placa, `sprite_demo_motion` cuenta pulsos de `FRAME_ADVANCE`. Durante
+cada cuarto cuadro, emite `SET_SPRITE` y `COMMIT` para el invasor rosa,
+esperando `CMD_READY` para ambas transferencias. En el límite de cuadro
+la X visible avanza una posición lógica (6 píxeles del LCD), de 12 a 48
+y regresa a 12.
 
 [`hud_layer`](../rtl/video_source/hud_layer.v) añade una fila de 15 caracteres
 de 8 × 8 en `PIX_Y=0…7`. Dos bancos de 15 registros de 8 bits, pendiente y
@@ -136,15 +140,13 @@ La ROM de glifos es combinacional y se sintetiza como lógica de LUTs. Así
 las máscaras de HUD y sprites usan las coordenadas actuales; al cambiar el
 píxel en ↓, se resuelven con `BG_RGB` y `RGB_PHASE` de la misma posición,
 sin añadir latencia. La mezcla elige el primer píxel opaco en orden HUD,
-sprite 0, sprite 1, fondo; un sprite negro opaco conserva su prioridad.
+sprite 0, sprite 1, sprite 2, fondo; un sprite negro opaco conserva su prioridad.
 [`rgb_word_packer`](../rtl/video_source/rgb_word_packer.v) combina `RGB`
 con `RGB_PHASE` para generar `{G,R}`, `{R,B}` y `{B,G}`.
 Sin `ADV` se mantienen posición, fase y color. El reset síncrono activo
 alto carga `COLORS[0]` en ↓, antes de la oferta habilitada por `INIT_DONE`.
 A 55 MHz se entrega una palabra por ciclo (110 MB/s durante el payload).
 El compositor tiene un ciclo completo entre flancos ↓ (18,18 ns).
-El enrutado de placa, con la demo y `WRITE_HUD = 0`, informa **69,70 MHz**
-para `clk_byte` frente al requisito de 55 MHz.
 
 #### TOP de publicación de escena
 
@@ -162,7 +164,7 @@ scene_commit ── SPR_WR ────► sprite_table ◄── SPR_* del prod
 [`scene_commit`](../rtl/video_source/scene_commit.v) controla la publicación.
 `video_source` integra estos bloques en `CLK_BYTE`. Cada señal de comando,
 acuse y control del diagrama es de un bit. Las entradas de datos son
-`SPR_ID`, `SPR_X/Y[7:0]` con signo, `SPR_COLOR[23:0]`, `SPR_PATTERN`,
+`SPR_ID[1:0]`, `SPR_X/Y[7:0]` con signo, `SPR_COLOR[23:0]`, `SPR_PATTERN[1:0]`,
 `SPR_ENABLE`, `HUD_COL[3:0]` y `HUD_CHAR[7:0]`. El productor presenta un
 solo selector de operación con `CMD_VALID=1` y mantiene selector y datos
 estables mientras espera, o retira `CMD_VALID` para cancelar una presentación

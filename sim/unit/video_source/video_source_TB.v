@@ -8,14 +8,17 @@ module video_source_TB #(
   localparam integer LINEAS_CUADRO = 720;
   localparam [0:15*8-1] HUD_TEXT_1 = "PUNTOS:0042    ";
   localparam [0:15*8-1] HUD_TEXT_2 = "PUNTOS:0043    ";
-  localparam [41:0] SPR0_RESET = {8'sd17, 8'sd13, 24'hff40a0, 2'b01};
-  localparam [41:0] SPR1_RESET = {8'sd25, 8'sd13, 24'h20e0ff, 2'b11};
-  localparam [41:0] SPR0_BLACK = {8'sd25, 8'sd13, 24'h000000, 2'b01};
-  localparam [41:0] SPR1_NEW = {8'sd25, 8'sd13, 24'h32f169, 2'b11};
-  localparam [41:0] SPR0_CORNER = {-8'sd1, -8'sd1, 24'hde1234, 2'b11};
-  localparam [41:0] SPR0_OFF = {SPR0_CORNER[41:1], 1'b0};
-  localparam integer PRIMER_CRUCE = 2 * LINEAS_CUADRO + 13 * 6;
-  localparam [0:7] OPACIDADES_CRUCE = 8'b11_10_01_00;  // X=25, 26, 27, 28.
+  localparam [42:0] SPR0_RESET = {8'sd12, 8'sd10, 24'hff40a0, 3'b001};
+  localparam [42:0] SPR1_RESET = {8'sd65, 8'sd10, 24'hff0000, 3'b011};
+  localparam [42:0] SPR2_RESET = {8'sd89, 8'sd10, 24'hff8800, 3'b101};
+  localparam [42:0] SPR0_BLACK = {8'sd25, 8'sd13, 24'h000000, 3'b001};
+  localparam [42:0] SPR1_NEW = {8'sd22, 8'sd13, 24'h32f169, 3'b011};
+  localparam [42:0] SPR2_NEW = {8'sd32, 8'sd13, 24'h9056ff, 3'b101};
+  localparam [42:0] SPR0_CORNER = {-8'sd6, -8'sd1, 24'hde1234, 3'b001};
+  localparam [42:0] SPR0_OFF = {SPR0_CORNER[42:1], 1'b0};
+  localparam integer PRIMER_CRUCE = 2 * LINEAS_CUADRO + (13 + 6) * 6;
+  localparam [0:56] OPACIDADES_CRUCE =
+      57'b010_110_100_100_110_010_010_110_100_100_110_010_011_111_101_101_101_001_000;
   localparam integer W_CRC = 2 + PALABRAS;
   // Perfiles del banco de LINK_FSM. W0 llega tras LPX/PREP/ZERO y SoT.
   // El reloj del banco y estos límites no son ajustes físicos.
@@ -32,10 +35,11 @@ module video_source_TB #(
   wire CMD_READY, COMMIT_APPLIED;
   reg [3:0] HUD_COL = 0;
   reg [7:0] HUD_CHAR = 0;
-  reg SPR_ID = 0;
+  reg [1:0] SPR_ID = 0;
   reg signed [7:0] SPR_X = 0, SPR_Y = 0;
   reg [23:0] SPR_COLOR = 0;
-  reg SPR_PATTERN = 0, SPR_ENABLE = 0;
+  reg [1:0] SPR_PATTERN = 0;
+  reg SPR_ENABLE = 0;
   wire VID_REQ, VID_LINE_RDY;
   wire [15:0] VID_WORD;
   wire [6:0] PIX_X, PIX_Y;
@@ -139,7 +143,7 @@ module video_source_TB #(
       $fatal(1, "Fila %0d: HUD visible '%s', esperado '%s'", fila, visible, texto_cuadro(fila));
   endtask
 
-  function automatic [41:0] sprite0_cuadro(input integer fila);
+  function automatic [42:0] sprite0_cuadro(input integer fila);
     case (fila / LINEAS_CUADRO)
       0, 1: return SPR0_RESET;
       2, 3: return SPR0_BLACK;
@@ -147,19 +151,25 @@ module video_source_TB #(
     endcase
   endfunction
 
-  function automatic [41:0] sprite1_cuadro(input integer fila);
+  function automatic [42:0] sprite1_cuadro(input integer fila);
     return fila < 2 * LINEAS_CUADRO ? SPR1_RESET : SPR1_NEW;
+  endfunction
+
+  function automatic [42:0] sprite2_cuadro(input integer fila);
+    return fila < 2 * LINEAS_CUADRO ? SPR2_RESET : SPR2_NEW;
   endfunction
 
   task automatic comprobar_sprites(input integer fila);
     if ({dut.SPR0_X, dut.SPR0_Y, dut.SPR0_COLOR, dut.SPR0_PATTERN, dut.SPR0_ENABLE} !==
         sprite0_cuadro(fila) ||
         {dut.SPR1_X, dut.SPR1_Y, dut.SPR1_COLOR, dut.SPR1_PATTERN, dut.SPR1_ENABLE} !==
-        sprite1_cuadro(fila))
+        sprite1_cuadro(fila) ||
+        {dut.SPR2_X, dut.SPR2_Y, dut.SPR2_COLOR, dut.SPR2_PATTERN, dut.SPR2_ENABLE} !==
+        sprite2_cuadro(fila))
       $fatal(1, "Fila %0d: atributos visibles de sprites incorrectos", fila);
   endtask
 
-  task automatic escribir_sprite(input bit id, input [41:0] entrada);
+  task automatic escribir_sprite(input [1:0] id, input [42:0] entrada);
     CMD_VALID = 1;
     SET_SPRITE = 1;
     SPR_ID = id;
@@ -260,7 +270,7 @@ module video_source_TB #(
     reg [1:0] fase;
     begin
       esperado = scene_word(fila, indice, sprite0_cuadro(fila), sprite1_cuadro(fila),
-                            texto_cuadro(fila));
+                             sprite2_cuadro(fila), texto_cuadro(fila));
       fase = indice % 3;
       if ({VID_REQ, VID_LINE_RDY} !== {oferta, oferta})
         $fatal(1, "ciclo %0d %s: VID_REQ/VID_LINE_RDY=%b/%b, esperado %b/%b",
@@ -312,8 +322,9 @@ module video_source_TB #(
       comprobar_sprites(0);
       if ({CMD_READY, COMMIT_APPLIED, dut.SCENE_APPLY} !== 3'b000)
         $fatal(1, "Reset no deshabilitó la interfaz de escena");
-      if ({dut.sprites.PENDING0, dut.sprites.PENDING1} !== {SPR0_RESET, SPR1_RESET})
-        $fatal(1, "Reset no restauró los atributos pendientes de ambos sprites");
+       if ({dut.sprites.PENDING0, dut.sprites.PENDING1, dut.sprites.PENDING2} !==
+           {SPR0_RESET, SPR1_RESET, SPR2_RESET})
+         $fatal(1, "Reset no restauró los atributos pendientes de los tres sprites");
     end else begin
       comprobar_posicion("antes de ↓");
       if (INIT_DONE && VID_RD) palabras_aceptadas = palabras_aceptadas + 1;
@@ -327,12 +338,13 @@ module video_source_TB #(
           comprobar_sprites(lineas);
         end
         // El comparador de VID_WORD cubre las tres fases en cada frontera.
-        if (lineas == PRIMER_CRUCE && lecturas >= 25*9 && lecturas < 29*9 &&
-            {dut.SPR0_OPAQUE, dut.SPR1_OPAQUE} !== OPACIDADES_CRUCE[2*(lecturas/9 - 25) +: 2])
-          $fatal(1, "Cruce: opacidades incorrectas en P%0d", lecturas);
-        if (lineas == PRIMER_CRUCE && lecturas >= 25*9 && lecturas < 26*9) begin
-          if ({dut.SPR0_OPAQUE, dut.SPR1_OPAQUE, VID_WORD} !== {2'b11, 16'h0000})
-            $fatal(1, "El negro opaco debe ganar sobre el sprite fijo en P%0d", lecturas);
+         if (lineas == PRIMER_CRUCE && lecturas >= 24*9 && lecturas < 43*9 &&
+             {dut.SPR0_OPAQUE, dut.SPR1_OPAQUE, dut.SPR2_OPAQUE} !==
+             OPACIDADES_CRUCE[3*(lecturas/9 - 24) +: 3])
+           $fatal(1, "Cruce: opacidades incorrectas en P%0d", lecturas);
+         if (lineas == PRIMER_CRUCE && lecturas >= 37*9 && lecturas < 38*9) begin
+           if (VID_WORD !== 16'h0000)
+             $fatal(1, "El negro opaco debe ganar sobre los otros sprites en P%0d", lecturas);
         end
         // Con el sprite recortado, el HUD deja pasar (0,0) y tapa (1,1).
         if ((lineas == 4 * LINEAS_CUADRO && lecturas == 0) ||
@@ -484,6 +496,8 @@ module video_source_TB #(
       escribir_hud(10, "2");
       escribir_sprite(0, SPR0_BLACK);
       escribir_sprite(1, SPR1_NEW);
+      escribir_sprite(2, SPR2_NEW);
+      escribir_sprite(3, SPR0_OFF);  // ID reservado; no altera ninguna entrada.
     end
     pausar_payload(0, 44);  // Última fase de la columna 0 de ROM.
     wait (lineas == 1);
@@ -524,7 +538,7 @@ module video_source_TB #(
       wait (lineas == 4 * LINEAS_CUADRO + 6 && lecturas == 10);
       #2;
       $display("PASS p%0d: pausas antes del cambio de columna y de fila de ROM", PROFILE);
-      $display("PASS p%0d: VID_WORD antes, durante y después del cruce; 00/01/10/11 y negro opaco", PROFILE);
+      $display("PASS p%0d: VID_WORD en el cruce con tres sprites y negro opaco", PROFILE);
       escribir_sprite(0, SPR0_OFF);
       solicitar_commit(0);
       reiniciar(12);

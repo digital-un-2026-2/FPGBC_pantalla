@@ -7,10 +7,12 @@ dos carriles de datos y un par de reloj diferencial.
 
 El top LiteX/Migen integra el prearranque del panel, un secuenciador de
 comandos LP y una [imagen RGB888 de 24 × 24](rtl/video_source/video_image.hex)
-ampliada a 720 × 720, con dos sprites de 48 × 48 en el LCD y un HUD que
-arranca en `PUNTOS:0000`. El banco de vídeo prueba las escrituras locales y
+ampliada a 720 × 720, con un invasor, un platillo y un cañón de Space
+Invaders (96 × 96 cada uno), y el HUD `PUNTOS:0000`. El invasor rosa
+avanza 6 píxeles cada cuatro cuadros.
+El banco de vídeo prueba las escrituras locales y
 `COMMIT`, que publica sprites y HUD juntos al cambiar de cuadro. La prioridad de
-los píxeles opacos es HUD, sprite 0, sprite 1 y fondo. `mipi_tx`
+los píxeles opacos es HUD, sprite 0, sprite 1, sprite 2 y fondo. `mipi_tx`
 organiza el tráfico LP y las ráfagas de vídeo HS; `phy` gobierna los
 drivers de salida, serializa los datos y reenvía el reloj.
 

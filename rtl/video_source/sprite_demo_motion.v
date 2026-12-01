@@ -1,39 +1,44 @@
 module sprite_demo_motion (
     input CLK_BYTE,
     input RST_BYTE,
+    input FRAME_ADVANCE,
     input CMD_READY,
 
     output CMD_VALID,
     output SET_SPRITE,
     output reg COMMIT,
-    output SPR_ID,
+    output [1:0] SPR_ID,
     output signed [7:0] SPR_X, SPR_Y,
     output [23:0] SPR_COLOR,
-    output SPR_PATTERN, SPR_ENABLE
+    output [1:0] SPR_PATTERN,
+    output SPR_ENABLE
 );
-  localparam [3:0] FIRST_BLOCK = 4'd2;  // X=17.
-  localparam [3:0] SECOND_BLOCK = 4'd3; // X=25, para la primera publicación.
-  localparam [3:0] LAST_BLOCK = 4'd13;  // X=105, última caja completa de la secuencia.
-  reg [3:0] X_BLOCK;
+  localparam [5:0] X_FIRST = 6'd12, X_LAST = 6'd48;
+  localparam [1:0] MOVE_FRAME = 2'd3;
+  reg [5:0] X_POS;
+  reg [1:0] FRAME_COUNT;
 
-  // Alterna escritura y solicitud; READY impide preparar otra hasta publicar.
-  assign CMD_VALID = 1'b1;
+  // Prepara y solicita un paso durante el cuarto cuadro; se ve al terminarlo.
+  assign CMD_VALID = FRAME_COUNT == MOVE_FRAME;
   assign SET_SPRITE = !COMMIT;
-  assign SPR_ID = 1'b0;
-  assign SPR_X = {1'b0, X_BLOCK, 3'b001};
-  assign SPR_Y = 8'sd13;
+  assign SPR_ID = 2'd0;
+  assign SPR_X = {2'b00, X_POS};
+  assign SPR_Y = 8'sd10;
   assign SPR_COLOR = 24'hff40a0;
-  assign SPR_PATTERN = 1'b0;
+  assign SPR_PATTERN = 2'd0;
   assign SPR_ENABLE = 1'b1;
 
   always @(negedge CLK_BYTE) begin
     if (RST_BYTE) begin
       COMMIT <= 1'b0;
-      X_BLOCK <= SECOND_BLOCK;
-    end else if (CMD_READY) begin
-      COMMIT <= !COMMIT;
-      if (SET_SPRITE)
-        X_BLOCK <= (X_BLOCK == LAST_BLOCK) ? FIRST_BLOCK : X_BLOCK + 4'd1;
+      X_POS <= X_FIRST + 6'd1;
+      FRAME_COUNT <= 2'd0;
+    end else begin
+      if (FRAME_ADVANCE) FRAME_COUNT <= FRAME_COUNT + 2'd1;
+      if (CMD_VALID && CMD_READY) begin
+        COMMIT <= !COMMIT;
+        if (SET_SPRITE) X_POS <= (X_POS == X_LAST) ? X_FIRST : X_POS + 6'd1;
+      end
     end
   end
 endmodule

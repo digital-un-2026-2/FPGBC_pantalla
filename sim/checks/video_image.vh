@@ -21,20 +21,11 @@
 
   `include "hud_reference.vh"
 
-  function automatic bit sprite_pixel(input integer x, y, input [41:0] entry);
-    localparam [0:63] MASK0 = 64'hc180b8a4a4b880fe;
-    localparam [0:63] MASK1 = 64'ha042241818244281;
-    integer dx, dy;
-    dx = x - int'($signed(entry[41:34]));
-    dy = y - int'($signed(entry[33:26]));
-    if (!entry[0] || dx < 0 || dx >= 8 || dy < 0 || dy >= 8)
-      return 0;
-    return entry[1] ? MASK1[8 * dy + dx] : MASK0[8 * dy + dx];
-  endfunction
+  `include "sprite_reference.vh"
 
   // Referencia independiente de los .hex del compositor y su direccionamiento.
   function automatic [15:0] scene_word(input integer y, word_index,
-                                        input [41:0] sprite0, sprite1,
+                                        input [42:0] sprite0, sprite1, sprite2,
                                         input [0:15*8-1] text);
     integer x, logical_y;
     reg [23:0] color;
@@ -43,9 +34,11 @@
     if (hud_pixel(x, logical_y, text))
       color = 24'hfff080;
     else if (sprite_pixel(x, logical_y, sprite0))
-      color = sprite0[25:2];
+      color = sprite0[26:3];
     else if (sprite_pixel(x, logical_y, sprite1))
-      color = sprite1[25:2];
+      color = sprite1[26:3];
+    else if (sprite_pixel(x, logical_y, sprite2))
+      color = sprite2[26:3];
     else
       return image_word(y, word_index);
 
@@ -58,8 +51,9 @@
 
   function automatic [15:0] composed_word(input integer y, word_index);
     reg [7:0] left;
-    left = 17 + 8 * ((y / 720) % 12);
+    left = 12 + ((y / 720 / 4) % 37);
     return scene_word(y, word_index,
-                      {left, 8'd13, 24'hff40a0, 2'b01},
-                      {8'd25, 8'd13, 24'h20e0ff, 2'b11}, HUD_RESET_TEXT);
+                      {left, 8'd10, 24'hff40a0, 3'b001},
+                      {8'd65, 8'd10, 24'hff0000, 3'b011},
+                      {8'd89, 8'd10, 24'hff8800, 3'b101}, HUD_RESET_TEXT);
   endfunction

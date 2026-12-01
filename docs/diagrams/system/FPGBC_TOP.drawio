@@ -1362,7 +1362,8 @@
         <mxCell id="45" value="sprite_demo_motion · CLK_BYTE ↓" style="whiteSpace=wrap;fillColor=#e9efcf;strokeColor=#526674;fontSize=15;" parent="1" vertex="1"><mxGeometry x="864" y="274" width="272" height="38" as="geometry" /></mxCell>
         <mxCell id="46" value="CMD_READY" style="edgeStyle=segmentEdgeStyle;strokeColor=#277a77;endArrow=block;labelBackgroundColor=#ffffff;fontSize=13;" parent="1" edge="1"><mxGeometry relative="1" as="geometry"><mxPoint x="905" y="375" as="sourcePoint" /><mxPoint x="905" y="312" as="targetPoint" /></mxGeometry></mxCell>
         <mxCell id="47" value="" style="edgeStyle=segmentEdgeStyle;strokeColor=#985619;strokeWidth=2;endArrow=block;" parent="1" edge="1"><mxGeometry relative="1" as="geometry"><mxPoint x="982" y="312" as="sourcePoint" /><mxPoint x="982" y="375" as="targetPoint" /></mxGeometry></mxCell>
-        <mxCell id="48" value="CMD_VALID, SET_SPRITE, COMMIT&#10;SPR_ID, SPR_X/Y[7:0], SPR_COLOR[23:0]&#10;SPR_PATTERN, SPR_ENABLE" style="text;html=0;fillColor=none;strokeColor=none;fontColor=#985619;fontSize=13;align=left;" parent="1" vertex="1"><mxGeometry x="992" y="313" width="252" height="60" as="geometry" /></mxCell>
+        <mxCell id="48" value="CMD_VALID, SET_SPRITE, COMMIT&#10;SPR_ID[1:0], SPR_X/Y[7:0], SPR_COLOR[23:0]&#10;SPR_PATTERN[1:0], SPR_ENABLE" style="text;html=0;fillColor=none;strokeColor=none;fontColor=#985619;fontSize=13;align=left;" parent="1" vertex="1"><mxGeometry x="1018" y="313" width="280" height="60" as="geometry" /></mxCell>
+        <mxCell id="49" value="FRAME_ADVANCE" style="edgeStyle=segmentEdgeStyle;strokeColor=#7152a0;endArrow=block;labelBackgroundColor=#ffffff;fontSize=12;" parent="1" edge="1"><mxGeometry relative="1" as="geometry"><mxPoint x="943" y="375" as="sourcePoint" /><mxPoint x="943" y="312" as="targetPoint" /><mxPoint x="-1" y="16" as="offset" /></mxGeometry></mxCell>
       </root>
     </mxGraphModel>
   </diagram>

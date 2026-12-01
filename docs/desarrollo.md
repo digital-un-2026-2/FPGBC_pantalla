@@ -17,10 +17,15 @@
   coherentes los bytes, las pausas y los checksums.
 - Imagen de la demo autónoma: cambia [`video_image.hex`](../rtl/video_source/video_image.hex).
   Los patrones seleccionables por cada sprite están en
-  [`sprite_pattern.hex`](../rtl/video_source/sprite_pattern.hex) y
-  [`sprite_fixed_pattern.hex`](../rtl/video_source/sprite_fixed_pattern.hex).
+  [`sprite_pattern.hex`](../rtl/video_source/sprite_pattern.hex),
+  [`sprite_fixed_pattern.hex`](../rtl/video_source/sprite_fixed_pattern.hex) y
+  [`sprite_cannon.hex`](../rtl/video_source/sprite_cannon.hex).
   Cada uno tiene ocho bytes de arriba abajo, con el bit 7 a la izquierda.
-  Después de cambiar un patrón, actualiza su máscara esperada en los bancos.
+  El invasor, el platillo y el cañón salen de los patrones 4, 0 y 1 de
+  [`sprite_demo_patterns.mem` de digital_UN](https://github.com/cicamargoba/digital_UN/blob/3527650c134685811e575c253272d3748d832e36/basic_circuits/test_peripherals/rtl/cores/Led_panel_AI_12bpp/sprite_demo_patterns.mem).
+  Los bytes pasan de LSB a MSB a la izquierda al importarlos.
+  Después de cambiar un patrón, actualiza su máscara esperada en
+  [`sprite_reference.vh`](../sim/checks/sprite_reference.vh).
 - HUD: [`hud_font.hex`](../rtl/video_source/hud_font.hex) contiene ocho
   bytes por glifo a partir de `ASCII × 8`. La referencia de simulación
   está en [`hud_reference.vh`](../sim/checks/hud_reference.vh).
@@ -54,9 +59,9 @@ implementa la memoria con LUTs. La simulación carga la ROM generada y
 lee, por separado, el `video_image.hex` original. El banco `video_source`
 compara cada palabra de cuatro cuadros y el inicio del quinto con
 la composición esperada. Comprueba las 1080 palabras por línea y las
-transiciones de las tres fases de `VID_WORD`, las cuatro combinaciones de
-opacidad dentro del cruce y el negro opaco del sprite prioritario. Escribe
-los dos sprites y el HUD por la interfaz local. Verifica un cuadro sin
+transiciones de las tres fases de `VID_WORD`, la prioridad en el cruce
+de los tres sprites y el negro opaco del sprite prioritario. Escribe
+los tres sprites y el HUD por la interfaz local. Verifica un cuadro sin
 publicación, la aplicación conjunta desde P0 tras `COMMIT`, la espera si
 `COMMIT` coincide con `FRAME_ADVANCE`, una escritura bloqueada y un reset
 con publicación pendiente. También revisa el acuse único y los huecos del
@@ -81,15 +86,14 @@ inicialización, y comprueba backlight, aislamiento y rearme tras pérdidas
 de reloj. Su modo habitual comprueba `VID_WORD` y decodifica los pads hasta
 la primera línea debajo de los sprites al arrancar. También comprueba dos
 líneas tras cada rearme. `+full_frames` comprueba dos cuadros completos y las
-primeras 127 líneas RGB del tercero, cuando termina el cruce:
+primeras 156 líneas RGB del tercero, hasta el borde inferior de los sprites:
 
 ```sh
 make test MIPI_ARGS="+short_waits +check_eye +full_frames +init_hex=$PWD/rtl/init_sequencer/init_mem.hex"
 ```
 
-La regresión habitual y la extendida se completaron con el RTL de la
-configuración funcional. En la extendida se verificaron 743 líneas por
-cuadro, 720 ráfagas RGB con CRC por cuadro y 1166 ciclos por línea.
+La regresión extendida comprueba 743 líneas por cuadro, 720 ráfagas RGB
+con CRC por cuadro y 1166 ciclos por línea.
 `+check_eye` verifica el muestreo en el modelo digital; no mide el ojo
 del enlace en placa. Los registros de las sondas de `clock_gen`,
 `clock_ddr` y `dphy_pads` muestran que su enrutado terminó; un resultado
