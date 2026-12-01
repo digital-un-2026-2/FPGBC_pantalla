@@ -204,10 +204,6 @@ class VideoGowinMIPIDSIPHY(LiteXModule):
         # # #
 
         if platform is not None:
-            if include_dir is None:
-                raise ValueError("include_dir es obligatorio para generar la ROM LPDT")
-            #write_init_table(include_dir)
-            platform.add_verilog_include_path(str(Path(include_dir).resolve()))
             for source in mipi_dsi_sources():
                 platform.add_source(str(source))
 
