@@ -12,6 +12,9 @@ module init_mem (
   function [10:0] read_word(input [7:0] index);
     reg [10:0] WORD;
     begin
+      // En lógica: inferida como BSRAM tomaría el ↓ del contador con un
+      // inversor de reloj. Equivale a -nobram del target de referencia.
+      (* rom_style = "logic" *)
       case (index)
 `include "init_mem_table.vh"
         default: WORD = 11'h600;  // OP reservado; no es una entrada de la ROM.

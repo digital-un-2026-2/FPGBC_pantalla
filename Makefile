@@ -71,9 +71,10 @@ $(BITSTREAM) $(BITSTREAM).review.json &: $(TOP)_routed.json $(AUDIT)
 
 include sim/Makefile
 include gateware/targets/psram_scanout.mk
+include gateware/targets/fpgbc_soc.mk
 
 clean:
-	rm -rf -- "$(HW)" "$(SIM_OUT)"
+	rm -rf -- "$(HW)" "$(SIM_OUT)" "$(SOC_OUT)"
 	rm -f -- "$(BITSTREAM)" "$(BITSTREAM).review.json"
 
 help:
@@ -84,4 +85,7 @@ help:
 	@echo "make wave MODULE=lp_tx      abre sus ondas en GTKWave"
 	@echo "make clean                  borra los productos de este flujo"
 	@echo "make help                   muestra esta ayuda"
+	@echo "make soc [SOC_VIDEO=...]    SoC LiteX: colorbars (defecto) o framebuffer"
+	@echo "make soc-load               carga ese bitstream en SRAM"
+	@echo "make soc-test               simula el enlace LiteX (barras y framebuffer)"
 	@echo "Módulos: $(MODULES)"

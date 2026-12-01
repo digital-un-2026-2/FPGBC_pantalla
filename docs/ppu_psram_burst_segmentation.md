@@ -4,6 +4,10 @@
 [Draw.io editable](diagrams/system/PPU_PSRAM_BURST_SEGMENTATION.drawio) ·
 [PDF](diagrams/system/PPU_PSRAM_BURST_SEGMENTATION.pdf)
 
+Este documento conserva el perfil offline del PR #29 con latencia 7.
+Para la corrección de latencia y sus resultados en placa, ver
+[Tarea 5 — validación en placa](ppu_psram_board_validation.md).
+
 ## Requisitos y decisión propuesta
 
 El lector sigue emitiendo una sola ráfaga Wishbone de **180 × 32 bits** por línea. En

@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 from types import SimpleNamespace
 
-from migen import Array, Cat, ClockDomain, ClockDomainsRenamer, Constant, If, Instance, Mux, Signal
+from migen import Array, Cat, ClockDomain, ClockDomainsRenamer, Constant, If, Instance, Memory, Mux, Signal
 from migen.genlib.cdc import BusSynchronizer, MultiReg
 from litex.build.generic_platform import IOStandard, Pins
 from litex.soc.cores.clock.gowin_gw2a import GW2APLL
@@ -19,6 +19,7 @@ from gateware.targets.fpgbc import FPGBCTarget
 FB_BASE = 0x003C0000
 FB_WORD = FB_BASE // 4
 FB_END_WORD = FB_WORD + 360 * 180
+TRACE_SAMPLES = 96
 
 
 class ScanoutTarget(FPGBCTarget):
@@ -162,6 +163,10 @@ class ScanoutTarget(FPGBCTarget):
         injected = Signal(16)
         recovery = Signal()
         base_ack = Signal(2)
+        mismatch = Signal()
+        mismatch_adr = Signal(20)
+        mismatch_expected = Signal(32)
+        mismatch_received = Signal(32)
         rst_diag = Signal()
         self.specials += Instance("phy_supervisor_reset_sync", i_CLK=self.cd_sys.clk,
                                   i_RESET_IN=rst_sup, o_RESET_OUT=rst_diag)
@@ -174,15 +179,18 @@ class ScanoutTarget(FPGBCTarget):
         self.sync.diag += [
             If(rst_diag,
                fault.eq(0), armed.eq(0), force_reset.eq(0), injected.eq(0),
-               base_ack.eq(0), recovery.eq(0)
-            ).Else(
+               base_ack.eq(0), recovery.eq(0), mismatch.eq(0)
+             ).Else(
+                 If(~mismatch & load_ack & ~load_we & (bus.dat_r != load_data),
+                    mismatch.eq(1), mismatch_adr.eq(load_adr),
+                    mismatch_expected.eq(load_data), mismatch_received.eq(bus.dat_r)),
                 If(segment_fault != 0, fault.eq(segment_fault))
                 .Elif(load_error, fault.eq(Mux(load_legal, 1, 2)))
                 .Elif(load_fault, fault.eq(3)),
                 If(force_reset != 0, force_reset.eq(force_reset - 1)),
                 If(command & (uart.source.data == ord("r")),
                    If((fault != 0) | ram.cs_fault,
-                      fault.eq(0), force_reset.eq(15)
+                       fault.eq(0), force_reset.eq(15), mismatch.eq(0)
                    ).Else(
                        armed.eq(1),
                        If(verified & ~fb_valid, force_reset.eq(15)),
@@ -211,12 +219,60 @@ class ScanoutTarget(FPGBCTarget):
             byte_stats.i.eq(Cat(byte_max, byte_wrap, byte_errors, payload_errors, frames)),
             cs_stats.i.eq(Cat(ram.cs_max, ram.cs_min_high, ram.cs_fault)),
         ]
+        # Dos ventanas de la primera escritura y relectura tras configurar
+        # SRAM. Retenerlas incluso si la comparación provoca MEM_CUT.
+        trace_ready = Signal()
+        trace_sample = Signal(16)
+        if not self.scanout_enable:
+            self.clock_domains.cd_trace = ClockDomain("trace", reset_less=True)
+            self.comb += self.cd_trace.clk.eq(self.cd_sys2x.clk)
+            verifying = Signal()
+            verify_trace = Signal()
+            self.sync += If(load_active & ~load_we, verifying.eq(1))
+            self.specials += MultiReg(verifying, verify_trace, "trace")
+            capture = Signal()
+            read_window = Signal()
+            complete = Signal()
+            sample_index = Signal(max=2 * TRACE_SAMPLES)
+            start_window = Signal()
+            trace_mem = Memory(16, 2 * TRACE_SAMPLES, name="psram_trace")
+            trace_write = trace_mem.get_port(write_capable=True, clock_domain="trace")
+            trace_read = trace_mem.get_port(clock_domain="diag")
+            self.specials += trace_mem, trace_write, trace_read
+            self.comb += [
+                start_window.eq(~capture & ~complete & ~ram.trace_sample[10] &
+                                (verify_trace == read_window)),
+                trace_write.adr.eq(sample_index),
+                trace_write.dat_w.eq(ram.trace_sample),
+                trace_write.we.eq(capture | start_window),
+                trace_sample.eq(trace_read.dat_r),
+            ]
+            self.sync.trace += If(
+                capture | start_window,
+                capture.eq(1), sample_index.eq(sample_index + 1),
+                If(sample_index == TRACE_SAMPLES - 1,
+                   capture.eq(0), read_window.eq(1)
+                ).Elif(sample_index == 2 * TRACE_SAMPLES - 1,
+                       capture.eq(0), complete.eq(1)),
+            )
+            self.specials += MultiReg(complete, trace_ready, "diag")
+
         snapshot = Signal(264)
-        offset = Signal(max=33)
+        offset = Signal(max=4 + 4 * TRACE_SAMPLES)
+        last_offset = Signal.like(offset)
         sending = Signal()
+        sending_trace = Signal()
+        trace_offset = Signal.like(offset)
+        if not self.scanout_enable:
+            self.comb += trace_read.adr.eq(trace_offset[1:])
         self.comb += [
             uart.sink.valid.eq(sending),
-            uart.sink.data.eq(Array(snapshot[i:i + 8] for i in range(0, 264, 8))[offset]),
+            trace_offset.eq(offset - 4),
+            uart.sink.data.eq(Mux(
+                sending_trace & (offset >= 4),
+                Mux(trace_offset[0], trace_sample[8:], trace_sample[:8]),
+                Array(snapshot[i:i + 8] for i in range(0, 264, 8))[offset],
+            )),
         ]
         self.sync.diag += If(
             ~sending & command & (uart.source.data == ord("s")),
@@ -226,9 +282,21 @@ class ScanoutTarget(FPGBCTarget):
                 service_max, Constant(0, 4), max_row, Constant(0, 7),
                 lines, over_budget, byte_stats.o, cs_stats.o, Constant(0, 7), injected,
             )),
-            sending.eq(1), offset.eq(0),
+            sending.eq(1), sending_trace.eq(0), offset.eq(0), last_offset.eq(32),
+        ).Elif(~sending & command & (uart.source.data == ord("v")),
+               snapshot.eq(Cat(
+                   Constant(0x56, 8), Constant(1, 8), Constant(13, 16),
+                   mismatch, Constant(0, 7), mismatch_adr, Constant(0, 12),
+                   mismatch_expected, mismatch_received,
+               )),
+               sending.eq(1), sending_trace.eq(0), offset.eq(0), last_offset.eq(16),
+        ).Elif(~sending & command & (uart.source.data == ord("t")),
+               snapshot.eq(Cat(Constant(0x54, 8), Constant(1, 8),
+                               Mux(trace_ready, Constant(4 * TRACE_SAMPLES, 16), 0))),
+               sending.eq(1), sending_trace.eq(1), offset.eq(0),
+               last_offset.eq(Mux(trace_ready, 3 + 4 * TRACE_SAMPLES, 3)),
         ).Elif(sending & uart.sink.ready,
-               If(offset == 32, sending.eq(0)).Else(offset.eq(offset + 1)))
+               If(offset == last_offset, sending.eq(0)).Else(offset.eq(offset + 1)))
         return (supervisor_rst, [], {"o_CLK_WD": wd_clk, "o_CUT_REQ": supervisor_cut},
                 {"o_BURST_START": burst_start})
 

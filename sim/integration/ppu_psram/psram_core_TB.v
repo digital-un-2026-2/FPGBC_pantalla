@@ -236,9 +236,9 @@ module psram_core_TB #(parameter integer SEG_WORDS = 20);
         strobe = 0;
       end
     end
-    // Seis flancos de CA; latencia fija x2 de 7 CK desde un CK
+    // Seis flancos de CA; latencia fija x2 de 6 CK desde un CK
     // antes del último flanco de CA, según el contrato del modelo.
-    if (edge_number >= 32) begin
+    if (edge_number >= 28) begin
       if (byte_offset >= 32'h00400000) $fatal(1, "Lectura especulativa fuera del canal");
       if (ca[47]) begin
         #2;
