@@ -23,12 +23,17 @@ AUDIT := $(wildcard tools/audit/*.py) tools/probes/dphy_pads/verify_route.py
 
 # El orden de lectura de Yosys forma parte de la reproducción del bitstream.
 REG := $(MIPI)/reg_0.v
+# El lector se elabora en sus bancos de prueba hasta conectarlo al SoC.
+FRAMEBUFFER_RTL := $(sort $(wildcard rtl/video_source/ppu_framebuffer_*.v))
+PPU_RTL := $(filter-out $(FRAMEBUFFER_RTL) $(wildcard rtl/video_source/ppu_psram_*.v),$(sort $(wildcard rtl/video_source/ppu_*.v)))
+LINE_BUFFER_RTL := rtl/video_source/dsi_line_buffer.v
+SCENE_RTL := $(filter-out $(LINE_BUFFER_RTL) rtl/video_source/ppu_%.v,$(sort $(wildcard rtl/video_source/*.v)))
 RTL := $(addprefix $(PHY)/,phy.v clock_ddr.v clock_gen.v dphy_pads.v hs_serializer.v) \
 	$(sort $(wildcard $(PHY)/*/*.v)) \
 	$(filter-out $(REG),$(sort $(wildcard $(MIPI)/*.v))) \
 	$(sort $(wildcard $(MIPI)/*/*.v)) \
 	$(sort $(wildcard rtl/init_sequencer/*.v)) \
-	$(sort $(wildcard rtl/video_source/*.v)) \
+	$(SCENE_RTL) \
 	$(REG) rtl/board/board_control.v rtl/board/panel_startup.v
 
 .PHONY: build configure-gowin test sim wave clean help
@@ -91,9 +96,11 @@ $(BITSTREAM) $(BITSTREAM).review.json &: $(TOP)_routed.json $(AUDIT)
 		mv "$$stage/fpgbc.fs" "$(BITSTREAM)"
 
 include sim/Makefile
+include gateware/targets/psram_scanout.mk
+include gateware/targets/fpgbc_soc.mk
 
 clean:
-	rm -rf -- "$(HW)" "$(SIM_OUT)"
+	rm -rf -- "$(HW)" "$(SIM_OUT)" "$(SOC_OUT)"
 	rm -f -- "$(BITSTREAM)" "$(BITSTREAM).review.json"
 
 help:
@@ -104,4 +111,7 @@ help:
 	@echo "make wave MODULE=lp_tx      abre sus ondas en GTKWave"
 	@echo "make clean                  borra los productos de este flujo"
 	@echo "make help                   muestra esta ayuda"
+	@echo "make soc [SOC_VIDEO=...]    SoC LiteX: colorbars (defecto) o framebuffer"
+	@echo "make soc-load               carga ese bitstream en SRAM"
+	@echo "make soc-test               simula el enlace LiteX (barras y framebuffer)"
 	@echo "Módulos: $(MODULES)"

@@ -57,7 +57,8 @@ def pack_to_tilemap(path):
 
     def stop(db, tilemap):
         local = inspect.currentframe().f_back.f_locals
-        final.update(db=db, tilemap=tilemap, extra_slots=local["extra_slots"])
+        final.update(db=db, tilemap=tilemap, extra_slots=local["extra_slots"],
+                     bsram_init_map=pack.bsram_init_map)
         raise _StopBeforeSerialization
 
     def forbid(*args, **kwargs):
@@ -76,6 +77,7 @@ def pack_to_tilemap(path):
             patch.object(pack, "_pip_bels", []),
             patch.object(pack, "adc_iolocs", {}),
             patch.object(pack, "_used_ihclk_wires", set()),
+            patch.object(pack, "bsram_init_map", None),
             patch.object(pack.chipdb, "fuse_bitmap", new=stop),
             patch.object(pack.bslib, "write_bitstream", new=forbid),
             patch.object(pack.bslib, "write_bitstream_with_bsram_init", new=forbid),
@@ -213,7 +215,7 @@ def probe(path, output=None):
         output = Path(output)
         if output.exists() or output.with_suffix(output.suffix + ".review.json").exists():
             raise FileExistsError("No se sobrescriben artefactos de una revisión anterior")
-        if pack.bsram_init_map is not None:
+        if final["bsram_init_map"] is not None:
             raise ValueError("Este empaquetador limitado al top LP no admite inicialización BSRAM")
         main_map = pack.chipdb.fuse_bitmap(final["db"], final["tilemap"])
         pack.header_footer(final["db"], main_map, False)

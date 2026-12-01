@@ -2,13 +2,13 @@
 module phy_supervisor (
     input CLK_REF, CLK_BYTE, LOCK_RAW,
     input RST_SUP, RST_LINK,
-    output RESET, RST_BYTE
+    output RESET, RST_BYTE, CLK_WD, CUT_REQ
 );
-  wire OSC_CLK, CLK_WD, RST_WD;
+  wire OSC_CLK, RST_WD;
   wire REF_OK, BYTE_OK, BYTE_ACK;
   wire LOCK_OK, LINK_OK, LOCK_FAST, LINK_FAST;
   wire ALLOW;
-  wire CUT_REQ = RST_SUP || !ALLOW || !LOCK_FAST || !LINK_FAST;
+  assign CUT_REQ = RST_SUP || !ALLOW || !LOCK_FAST || !LINK_FAST;
 
   OSC #(.FREQ_DIV(10), .DEVICE("GW2AR-18")) oscillator (.OSCOUT(OSC_CLK));
   BUFG watchdog_clock (.I(OSC_CLK), .O(CLK_WD));

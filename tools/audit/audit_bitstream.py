@@ -89,16 +89,37 @@ def verify_board_clocks(top):
                     f"{clock}: {name} sin conexión de reloj global")
 
 
+def verify_video_memory(top, *, ppu):
+    cells = top["cells"]
+    ram_name = "video.lines.PIXELS.0.0"
+    if ppu:
+        ram = cells[ram_name]
+        byte_clock = top["netnames"]["clk_byte"]["bits"]
+        require(ram["type"] in {"DP", "SDP"}
+                and ram["connections"]["CLKA"] == ram["connections"]["CLKB"] == byte_clock,
+                "El búfer de PPU debe usar una BSRAM en el reloj de byte")
+    else:
+        require(ram_name not in cells, "La escena no debe contener el búfer de PPU")
+    # Yosys materializa ceros para la RAM sin init del RTL. Sólo el búfer
+    # de PPU puede traer esos parámetros; las ROM de la escena van en LUT.
+    for name, cell in cells.items():
+        init = [bits for key, bits in cell["parameters"].items() if key.startswith("INIT_RAM_")]
+        require(not init or (ppu and name == ram_name and all(set(bits) == {"0"} for bits in init)),
+                 f"{name}: BSRAM con datos iniciales fuera del búfer de PPU")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
     parser.add_argument("--output", type=Path, help="Escribir .fs nuevo tras auditar y verificar lectura")
+    parser.add_argument("--ppu", action="store_true", help="Auditar el TOP de referencia con PPU")
     args = parser.parse_args()
     routed = args.build / "fpgbc_routed.json"
     top = json.loads(routed.read_text())["modules"]["top"]
     db, _, provenance = load_reference()
     board_pads = verify_board_pins(top, db)
     verify_board_clocks(top)
+    verify_video_memory(top, ppu=args.ppu)
 
     # nextpnr conserva un solo nombre para cada red. Presentar las señales
     # de frontera del TOP con los nombres que usa la auditoría DPHY_PADS.
@@ -113,7 +134,8 @@ def main():
     provenance["clock_delay_taps"] = 32
     print("PASS TOP: pines, relojes dedicados, serializadores locales y OEN dominados por ISO")
 
-    report = audit_fuses(routed, pads, provenance, board_pads=board_pads, output=args.output)
+    report = audit_fuses(routed, pads, provenance, board_pads=board_pads, output=args.output,
+                         omit_line_ram_init=args.ppu)
     output = args.build / "fuse_review.json"
     output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
     require(not report["errors"], "\n".join(report["errors"]))

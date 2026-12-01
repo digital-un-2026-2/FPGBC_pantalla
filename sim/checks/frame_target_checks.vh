@@ -171,7 +171,7 @@
     for (integer f = 0; f < 2; f = f + 1) begin
       active = 0;
       for (integer p = 0; p < FRAME_LINES; p = p + 1) begin
-         frame_period(f, p, f == 0 && p == 0, first);
+        frame_period(f, p, f == 0 && p == 0, first);
         if (previous >= 0 && first - previous != C_LINE)
           $fatal(1, "Cuadro %0d periodo %0d: separacion %0d, esperado %0d",
                  f, p, first - previous, C_LINE);

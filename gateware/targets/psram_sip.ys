@@ -1,0 +1,13 @@
+# Conservar el BEL de DSI y ubicar la segunda PLL en el otro BEL del chipdb.
+# El mapeo SiP busca los nombres indexados aunque sólo se use un canal.
+read_json fpgbc_psram_scanout.json
+select -module fpgbc_psram_scanout
+setattr -set BEL "X55Y45/PLL" c:link.clocks.pll
+setattr -set BEL "X0Y45/PLL" c:mem_pll
+rename O_psram_ck O_psram_ck[0]
+rename O_psram_ck_n O_psram_ck_n[0]
+rename O_psram_cs_n O_psram_cs_n[0]
+rename O_psram_reset_n O_psram_reset_n[0]
+rename IO_psram_rwds IO_psram_rwds[0]
+select -clear
+write_json fpgbc_psram_scanout_sip.json

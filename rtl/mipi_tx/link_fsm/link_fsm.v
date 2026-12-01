@@ -27,7 +27,8 @@ module link_fsm #(
     output reg [1:0] SEL_OUT,
     output reg [1:0] LP_FORCE,
     output reg SOT_EN,
-    output [1:0] BURST_KIND
+    output [1:0] BURST_KIND,
+    output BURST_START
 );
   localparam [1:0] REPOSO = 2'b00, LPDT = 2'b01, FORZADO = 2'b10, HS = 2'b11;
 
@@ -63,7 +64,7 @@ module link_fsm #(
   reg [W-1:0] N;
   wire TIMER_DONE;
 
-  wire BURST_START = !RST_BYTE && ENTER_T && STATE == LP01;
+  assign BURST_START = !RST_BYTE && ENTER_T && STATE == LP01;
   frame_timing #(.V_FRONT_PORCH(V_FRONT_PORCH)) timing (
       .CLK_BYTE(CLK_BYTE), .RST_BYTE(RST_BYTE), .BURST_START(BURST_START),
       .BURST_KIND(BURST_KIND)

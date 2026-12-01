@@ -28,7 +28,8 @@ un nombre y color repetidos identifican la misma red en la página.
 |---|---|---|---|
 | Sistema | `FPGBC_TOP`: conexiones, arranque, vídeo y dominios | [Editable](diagrams/system/FPGBC_TOP.drawio) | [PDF](diagrams/system/FPGBC_TOP.pdf) |
 | Inicialización | `INIT_SEQUENCER`: CTRL, A_COUNT, D_COUNT, ROM, FSM y flujo | [Editable](diagrams/init_sequencer/INIT_SEQUENCER.drawio) | [PDF](diagrams/init_sequencer/INIT_SEQUENCER.pdf) |
-| Fuente de vídeo | `VIDEO_SOURCE`: raster, ROM de fondo, tabla de dos sprites, HUD y empaquetado RGB888 | [Editable](diagrams/video_source/VIDEO_SOURCE.drawio) | [PDF](diagrams/video_source/VIDEO_SOURCE.pdf) |
+| Demo autónoma | `VIDEO_SOURCE`: raster, ROM de fondo, tabla de dos sprites, HUD y empaquetado RGB888 | [Editable](diagrams/video_source/VIDEO_SOURCE.drawio) | [PDF](diagrams/video_source/VIDEO_SOURCE.pdf) |
+| Scanout PPU | `PPU_VIDEO_SOURCE`: búfer por línea, escalado ×2 y empaquetado RGB888 | [Editable](diagrams/video_source/PPU_VIDEO_SOURCE.drawio) | [PDF](diagrams/video_source/PPU_VIDEO_SOURCE.pdf) |
 | Transmisor DSI | `MIPI_TX`: conexiones LP y HS | [Editable](diagrams/mipi_tx/MIPI_TX.drawio) | [PDF](diagrams/mipi_tx/MIPI_TX.pdf) |
 | Transmisor DSI | `LINK_FSM`: arbitraje, temporizador, FSM y flujo | [Editable](diagrams/mipi_tx/LINK_FSM.drawio) | [PDF](diagrams/mipi_tx/LINK_FSM.pdf) |
 | Transmisor DSI | `FRAME_TIMING`: contador, descriptor y secuencia de cuadro | [Editable](diagrams/mipi_tx/FRAME_TIMING.drawio) | [PDF](diagrams/mipi_tx/FRAME_TIMING.pdf) |
@@ -62,7 +63,14 @@ carga el temporizador de milisegundos (`PHASE`, `MS_LEFT`). `PREPARE_CLK`
 pulsa al empezar el último milisegundo de la última espera. Al leer `END`,
 `INIT_DONE` queda activo hasta reset y habilita la fuente de vídeo.
 
-### VIDEO_SOURCE — payload de píxeles
+### PPU_VIDEO_SOURCE — payload de píxeles
+
+[`ppu_video_source`](../rtl/video_source/ppu_video_source.v) recibe RGB565
+de un productor de prueba e intercala llenado y lectura de dos bancos.
+Cada banco alimenta dos líneas físicas, con cada píxel duplicado en X.
+El [diseño de la fuente](ppu_video_source.md) describe los contratos y plazos.
+
+### VIDEO_SOURCE — escena autónoma
 
 [`video_source`](../rtl/video_source/video_source.v) ofrece una línea mediante
 `VID_REQ` y `VID_LINE_RDY` cuando `INIT_DONE=1` y `ADDR=0`. `VID_RD` consume

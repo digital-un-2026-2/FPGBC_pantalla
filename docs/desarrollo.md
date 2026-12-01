@@ -15,7 +15,7 @@
   la longitud de la imagen. Si cambias de panel, revisa también esos
   límites, el contador de dirección y la referencia de los bancos; conserva
   coherentes los bytes, las pausas y los checksums.
-- Imagen: cambia [`video_image.hex`](../rtl/video_source/video_image.hex).
+- Imagen de la demo autónoma: cambia [`video_image.hex`](../rtl/video_source/video_image.hex).
   Los patrones seleccionables por cada sprite están en
   [`sprite_pattern.hex`](../rtl/video_source/sprite_pattern.hex) y
   [`sprite_fixed_pattern.hex`](../rtl/video_source/sprite_fixed_pattern.hex).
@@ -24,6 +24,9 @@
 - HUD: [`hud_font.hex`](../rtl/video_source/hud_font.hex) contiene ocho
   bytes por glifo a partir de `ASCII × 8`. La referencia de simulación
   está en [`hud_reference.vh`](../sim/checks/hud_reference.vh).
+- Formato y resolución de salida: cualquier cambio afecta el contador de
+  lectura, las cabeceras del packer, el encuadre y el presupuesto de línea
+  en `link_fsm`.
 - PHY: conserva la secuencia de aislamiento, polarización y habilitación
   de cada grupo, así como los contratos de medio ciclo. Si cambias
   entradas, salidas o cruces de reloj, verifica arranque, fallo y rearme
@@ -68,9 +71,10 @@ y `panel_startup` prueba sus esperas a escala real con dos fases de
 referencia. `sim/models/` contiene modelos de primitivas Gowin;
 `sim/checks/` contiene las comprobaciones del enlace integrado.
 
-`make test` ejecuta 19 bancos Verilog (más una segunda ejecución de
-`panel_startup`) y 27 pruebas Python. `hud_layer` verifica la orientación,
-los límites y los 128 códigos ASCII. El banco integrado
+`make test` incluye los bancos de la escena, la PPU y el lector de
+framebuffer, además de las pruebas Python. `hud_layer` verifica la
+orientación, los límites y los 128 códigos ASCII. `ppu_video_source`
+verifica los plazos y las esperas con el transmisor lógico. El banco integrado
 [`mipi_tx`](../sim/integration/mipi_tx/mipi_tx_TB.v) reconstruye tráfico
 en los pads modelados, acorta las esperas largas de prearranque y de
 inicialización, y comprueba backlight, aislamiento y rearme tras pérdidas

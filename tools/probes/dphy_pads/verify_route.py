@@ -174,13 +174,15 @@ def verify_route(top, db, *, clock_taps=32):
     return pads
 
 
-def serialize_checked(result, output):
+def serialize_checked(result, output, *, omit_line_ram_init=False):
     """Publica un candidato nuevo solo si su bitmap releído es idéntico."""
     output = Path(output)
     review = output.with_suffix(".fs.review.json")
     require(not output.exists() and not review.exists(),
             "No se sobrescriben bitstreams ni revisiones anteriores")
-    require(pack.bsram_init_map is None, "La serialización auditada no admite BSRAM inicializada")
+    init_map = result["bsram_init_map"]
+    require(init_map is None or (omit_line_ram_init and not bitmatrix.any(init_map)),
+            "La serialización auditada no admite BSRAM inicializada")
     main_map = pack.chipdb.fuse_bitmap(result["db"], result["tilemap"])
     pack.header_footer(result["db"], main_map, False)
     with TemporaryDirectory(prefix="mixed-fs-", dir=output.parent) as temp:
@@ -199,7 +201,7 @@ def serialize_checked(result, output):
             "checker_sha256": sha256(Path(__file__).read_bytes()).hexdigest()}
 
 
-def audit_fuses(path, pads, provenance, *, board_pads=None, output=None):
+def audit_fuses(path, pads, provenance, *, board_pads=None, output=None, omit_line_ram_init=False):
     """Comprueba atributos y fusibles seleccionados por el codificador adaptado."""
     require(len(pads) == 12, "Auditoría incompleta: se requieren los doce pads del PHY")
     board_pads = board_pads or {}
@@ -320,7 +322,7 @@ def audit_fuses(path, pads, provenance, *, board_pads=None, output=None):
         require(not report["errors"], "\n".join(report["errors"]))
         # Serializar exactamente el mapa observado, no una segunda ejecución
         # del packer. Publicar solo tras releer y comparar todo el bitmap.
-        report.update(serialize_checked(result, output))
+        report.update(serialize_checked(result, output, omit_line_ram_init=omit_line_ram_init))
         with output.with_suffix(".fs.review.json").open("x") as stream:
             stream.write(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
     return report
