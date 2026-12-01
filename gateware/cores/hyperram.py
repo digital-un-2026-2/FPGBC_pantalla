@@ -10,12 +10,44 @@ retiene la petición siguiente hasta ver CS# alto, el core cierra el comando
 de estados internos del core.
 """
 
+from types import SimpleNamespace
+
 from migen import If, Signal
 from migen.genlib.cdc import MultiReg
 
+from litex.build.generic_platform import IOStandard, Pins
 from litex.gen import LiteXModule
 from litex.soc.cores.ram.gowin_hyperram import GowinHyperRAM
 from litex.soc.interconnect import wishbone
+
+
+# Los nombres coinciden con sip_cst; los escalares se renombran a [0] tras síntesis.
+SIP_PSRAM_PORTS = {
+    "clk": ("O_psram_ck", 1),
+    "clk_n": ("O_psram_ck_n", 1),
+    "cs_n": ("O_psram_cs_n", 1),
+    "rst_n": ("O_psram_reset_n", 1),
+    "dq": ("IO_psram_dq", 8),
+    "rwds": ("IO_psram_rwds", 1),
+}
+
+
+def add_sip_psram_extension(platform):
+    """Declara los pads internos del canal 0 del SiP y su estándar de 1,8 V."""
+    platform.add_extension([
+        (name, 0, Pins(*(["X"] * size)), *([IOStandard("LVCMOS18")] if size > 1 else []))
+        for name, size in SIP_PSRAM_PORTS.values()
+    ])
+    for name, size in SIP_PSRAM_PORTS.values():
+        if size == 1:
+            platform.add_platform_command(f'IO_PORT "{name}[0]" IO_TYPE=LVCMOS18;')
+
+
+def request_sip_psram(platform):
+    return SimpleNamespace(**{
+        field: platform.request(name) for field, (name, _) in SIP_PSRAM_PORTS.items()
+    })
+
 
 class HyperRAMBurstLimiter(LiteXModule):
     """Acota a ``max_beats`` los ACK Wishbone dentro de una misma selección CS#.
