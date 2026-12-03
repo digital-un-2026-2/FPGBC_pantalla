@@ -1,12 +1,16 @@
 # Desarrollo y simulación
 
-[Inicio](../README.md) · [Arquitectura](arquitectura.md) ·
+[Inicio](../README.md) · [API gráfica](api_grafica.md) · [Arquitectura](arquitectura.md) ·
 [Temporización y protocolo](temporizacion_dsi.md)
 
 ## Dónde cambiar el circuito
 
 - Integración y pinout: [`gateware/targets/fpgbc.py`](../gateware/targets/fpgbc.py)
-  conecta el RTL; [`gateware/platforms/fpgbc.py`](../gateware/platforms/fpgbc.py)
+  conecta el RTL de la demo autónoma; [`gateware/targets/fpgbc_soc.py`](../gateware/targets/fpgbc_soc.py)
+  y [`gateware/cores/video_scene.py`](../gateware/cores/video_scene.py) exponen
+  el motor de escena (`--video scene`) sobre CSRs LiteX para el firmware en C
+  ([`sw/gfx.h`](../sw/gfx.h), [`sw/gfx.c`](../sw/gfx.c); ver
+  [API gráfica](api_grafica.md)). [`gateware/platforms/fpgbc.py`](../gateware/platforms/fpgbc.py)
   define pines y estándares, y las restricciones de reloj se toman de
   [`constraints/fpgbc.sdc`](../constraints/fpgbc.sdc).
 - Comandos: la fuente de la tabla generada es
@@ -76,7 +80,8 @@ y `panel_startup` prueba sus esperas a escala real con dos fases de
 referencia. `sim/models/` contiene modelos de primitivas Gowin;
 `sim/checks/` contiene las comprobaciones del enlace integrado.
 
-`make test` incluye los bancos de la escena, la PPU y el lector de
+`make test` incluye los bancos de la escena (`scene_cmd_cdc`, `video_source`,
+sprites y HUD), la PPU y el lector de
 framebuffer, además de las pruebas Python. `hud_layer` verifica la
 orientación, los límites y los 128 códigos ASCII. `ppu_video_source`
 verifica los plazos y las esperas con el transmisor lógico. El banco integrado

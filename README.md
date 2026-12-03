@@ -16,6 +16,20 @@ los píxeles opacos es HUD, sprite 0, sprite 1, sprite 2 y fondo. `mipi_tx`
 organiza el tráfico LP y las ráfagas de vídeo HS; `phy` gobierna los
 drivers de salida, serializa los datos y reenvía el reloj.
 
+## Para el equipo del juego (API gráfica en `FPGBC_digital_UN`)
+
+Si trabajas en el repositorio principal
+[`FPGBC_digital_UN`](https://github.com/digital-un-2026-2/FPGBC_digital_UN)
+(donde este repo vive como submódulo en `soc/FPGBC_pantalla/`), empieza por la
+[guía de la API gráfica (`video_scene`)](docs/api_grafica.md):
+
+- **SoC principal**: ya integra `VideoSceneMIPIDSIPHY` en
+  `soc/FPGBC_unal_target.py` con `--video scene` (no requiere PSRAM; genera
+  `build/FPGBC_unal_platform/`).
+- **Firmware en C**: incluye [`sw/gfx.h`](sw/gfx.h) y [`sw/gfx.c`](sw/gfx.c)
+  siguiendo la plantilla de `firmware/test/scene/` (Makefile + `litex_term`)
+  para controlar sprites, HUD y sincronización con VSync.
+
 ## Entorno, compilación y carga
 
 Instala [Pixi](https://pixi.sh/) en Linux x86-64. Desde la raíz:
@@ -52,10 +66,12 @@ genera ondas en `build/sim/`; `wave` abre las ondas generadas en GTKWave.
 
 ## Repositorio
 
-- [`rtl/`](rtl/): transmisor, fuente de vídeo, PHY y control de placa.
-- [`gateware/`](gateware/), [`constraints/`](constraints/): integración LiteX/Migen, pinout y restricciones.
+- [`rtl/`](rtl/): transmisor, fuente de vídeo, puente CDC, PHY y control de placa.
+- [`gateware/`](gateware/), [`constraints/`](constraints/): integración LiteX/Migen (`fpgbc`, `fpgbc_soc`, `VideoSceneMIPIDSIPHY`), pinout y restricciones.
+- [`sw/`](sw/): driver en C (`gfx.h`, `gfx.c`) para el firmware del juego.
 - [`sim/`](sim/), [`tools/`](tools/): bancos, modelos y utilidades de desarrollo.
 
+[API gráfica (equipo del juego)](docs/api_grafica.md) ·
 [Arquitectura](docs/arquitectura.md) · [Hardware](docs/hardware.md) ·
 [Temporización y protocolo](docs/temporizacion_dsi.md) ·
 [Desarrollo y simulación](docs/desarrollo.md)

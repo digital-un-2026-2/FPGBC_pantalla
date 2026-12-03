@@ -1,6 +1,6 @@
 # Arquitectura del transmisor
 
-[Inicio](../README.md) · [Temporización y protocolo](temporizacion_dsi.md) · [Hardware](hardware.md)
+[Inicio](../README.md) · [API gráfica](api_grafica.md) · [Temporización y protocolo](temporizacion_dsi.md) · [Hardware](hardware.md)
 
 El [top `fpgbc`](../gateware/targets/fpgbc.py) conecta los bloques Verilog
 mediante instancias Migen. El
@@ -204,6 +204,19 @@ prueba también un `COMMIT` entre límites, además del coincidente de B.
 Comprueba que una escritura presentada durante la espera no contamine el lote,
 que el reset cancele una solicitud pendiente, y que se mantengan las 1080
 lecturas por línea activa, incluido el cambio de cuadro.
+
+#### Puente CDC e integración en el SoC LiteX
+
+Para controlar `video_source` desde una CPU en el dominio `sys` (flanco ↑),
+[`scene_cmd_cdc`](../rtl/video_source/scene_cmd_cdc.v) cruza los comandos y
+datos hacia `CLK_BYTE` (flanco ↓) mediante un protocolo *toggle* `REQ`/`ACK`
+que mantiene el bus estable hasta recibir el acuse, y devuelve sincronizados
+`SYS_CMD_READY` y `SYS_COMMIT_PENDING`. El core LiteX
+[`VideoSceneMIPIDSIPHY`](../gateware/cores/video_scene.py) empaqueta este
+puente junto con `video_source`, `mipi_tx`, `init_sequencer`, `panel_startup` y
+`phy_core`, y expone los CSRs usados por el driver en C (`sw/gfx.h`,
+`sw/gfx.c`). Consulta la [guía de la API gráfica](api_grafica.md) para la
+integración del juego.
 
 ## MIPI_TX — control y datapath DSI
 
