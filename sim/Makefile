@@ -6,7 +6,7 @@ MODELS := sim/models
 CHECKS := sim/checks
 
 MODULES := lp_tx hs_packer init_sequencer frame_timing link_fsm phy_if reg \
-	rgb_word_packer sprite_layer sprite_demo_motion hud_layer video_source \
+	rgb_word_packer sprite_layer sprite_demo_motion hud_layer scene_cmd_cdc video_source \
 	ppu_video_source ppu_framebuffer_reader ppu_framebuffer_video \
 	clock_gen clock_ddr hs_serializer dphy_pads clock_data_phase \
 	panel_startup backlight_control mipi_tx
@@ -58,6 +58,7 @@ $(SIM_OUT)/sprite_layer.vvp: rtl/video_source/sprite_layer.v \
 	$(addprefix $(SIM_OUT)/,$(SPRITE_ROMS)) $(CHECKS)/sprite_reference.vh
 $(SIM_OUT)/sprite_demo_motion.vvp: rtl/video_source/sprite_demo_motion.v rtl/video_source/scene_commit.v
 $(SIM_OUT)/hud_layer.vvp: rtl/video_source/hud_layer.v $(SIM_OUT)/hud_font.hex $(CHECKS)/hud_reference.vh
+$(SIM_OUT)/scene_cmd_cdc.vvp: rtl/video_source/scene_cmd_cdc.v rtl/video_source/scene_commit.v rtl/video_source/sprite_table.v
 $(SIM_OUT)/video_source.vvp: BENCH_FLAGS := -Pvideo_source_TB.PROFILE=1
 VIDEO_MEM := $(SIM_OUT)/video_image.hex $(SIM_OUT)/background_rgb.hex $(addprefix $(SIM_OUT)/,$(VIDEO_ROMS))
 $(SIM_OUT)/video_source.vvp: $(SCENE_RTL) $(VIDEO_MEM) \

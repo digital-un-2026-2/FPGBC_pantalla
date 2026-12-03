@@ -59,18 +59,19 @@ def stage_scene_roms(output_dir):
     for name in SCENE_ROM_FILES:
         shutil.copyfile(VIDEO_SOURCE_DIR / name, dst / name)
 
-    # Genera background_rgb.hex desde video_image.hex sin depender de sys.path externo.
+    # Genera background_rgb.hex desde video_image.hex (3 palabras de 16 bits por píxel).
     src_image = VIDEO_SOURCE_DIR / "video_image.hex"
-    palette = {
-        "0": "000000", "1": "ffffff", "2": "ff0000", "3": "00ff00",
-        "4": "0000ff", "5": "ffff00", "6": "00ffff", "7": "ff00ff",
-    }
-    lines = [
-        line.strip().lower()
-        for line in src_image.read_text(encoding="ascii").splitlines()
-        if line.strip() and not line.strip().startswith("#")
-    ]
-    out_lines = [palette[ch] for row in lines for ch in row]
+    tokens = src_image.read_text(encoding="ascii").split()
+    pixels = 24 * 24
+    if len(tokens) != 3 * pixels:
+        raise ValueError(f"{src_image}: se esperaban {3 * pixels} palabras, hay {len(tokens)}")
+    out_lines = []
+    for pixel in range(pixels):
+        gr, rb, bg = (int(word, 16) for word in tokens[3 * pixel : 3 * pixel + 3])
+        r, g, b = gr & 0xFF, gr >> 8, rb & 0xFF
+        if rb >> 8 != r or bg != (b << 8 | g):
+            raise ValueError(f"{src_image}: píxel {pixel}: canales repetidos no coinciden")
+        out_lines.append(f"{r:02x}{g:02x}{b:02x}")
     (dst / "background_rgb.hex").write_text("\n".join(out_lines) + "\n", encoding="ascii")
     return dst
 

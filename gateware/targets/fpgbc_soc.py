@@ -28,6 +28,7 @@ from litex.soc.integration.soc_core import SoCMini
 
 from gateware.cores.hyperram import SiPPSRAM, add_sip_psram_extension, request_sip_psram
 from gateware.cores.video_mipi import VideoGowinMIPIDSIPHY, mipi_dsi_timings
+from gateware.cores.video_scene import VideoSceneMIPIDSIPHY
 from gateware.platforms.fpgbc import Platform
 
 
@@ -113,6 +114,16 @@ class BaseSoC(SoCMini):
                 origin=self.mem_map["main_ram"], size=MAIN_RAM_SIZE, mode="rw"))
 
         # MIPI DSI -------------------------------------------------------------------------------
+        if video == "scene":
+            self.video_scene = VideoSceneMIPIDSIPHY(
+                platform, platform.request("mipi_dsi"),
+                rom_dir    = Path(output_dir) / "gateware",
+                lock       = self.crg.video_pll.locked,
+                panel_ctrl = platform.request("panel_ctrl_out"),
+                backlight  = platform.request("backlight"),
+            )
+            return
+
         name, timings = mipi_dsi_timings(video_timings)
         hres = timings["h_active"]
         self.video_phy = VideoGowinMIPIDSIPHY(
@@ -167,7 +178,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("output_dir", type=Path)
-    parser.add_argument("--video", choices=("framebuffer", "colorbars"), default="framebuffer")
+    parser.add_argument("--video", choices=("framebuffer", "colorbars", "scene"), default="framebuffer")
     parser.add_argument("--video-timings", default="360x360@63Hz",
                         choices=("360x360@63Hz", "720x720@63Hz"))
     parser.add_argument("--fb-autostart", action="store_true",
