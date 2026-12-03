@@ -26,7 +26,7 @@ class ScanoutTarget(FPGBCTarget):
     def __init__(self, platform, scanout_enable=False, cs_low_limit=272):
         self.scanout_enable = scanout_enable
         self.cs_low_limit = cs_low_limit
-        super().__init__(platform)
+        super().__init__(platform, ppu=True)
 
     def connect_producer(self, platform, ref, rst_sup, byte, rst_byte,
                          pix_ready, pix_valid, pix_rgb565, vid_rd):

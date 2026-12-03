@@ -12,7 +12,9 @@ PSRAM_HW := $(PSRAM_OUT)/gateware
 PSRAM_TOP := $(PSRAM_HW)/fpgbc_psram_scanout
 PSRAM_FLAGS ?=
 PSRAM_SEED ?= $(if $(filter --scanout-enable,$(PSRAM_FLAGS)),3,1)
-PSRAM_RTL := $(filter-out rtl/video_source/ppu_test_producer.v,$(RTL)) \
+PSRAM_RTL := $(filter-out $(SCENE_RTL) $(REG) rtl/board/%,$(RTL)) \
+	$(filter-out rtl/video_source/ppu_test_producer.v,$(LINE_BUFFER_RTL) $(PPU_RTL)) \
+	$(REG) $(filter rtl/board/%,$(RTL)) \
 	$(FRAMEBUFFER_RTL) $(sort $(wildcard rtl/video_source/ppu_psram_*.v))
 PSRAM_VIDEO_SIM := $(filter $(MIPI)/% rtl/video_source/ppu_%.v,$(PSRAM_RTL))
 PSRAM_TARGET := gateware/targets/fpgbc_psram_scanout.py
@@ -59,7 +61,7 @@ $(PSRAM_HW)/profile: psram-profile
 
 $(PSRAM_TOP).v $(PSRAM_TOP).ys $(PSRAM_TOP).cst &: $(PSRAM_TARGET) $(TARGET) \
 		gateware/psram.py gateware/platforms/fpgbc.py $(PSRAM_RTL) \
-		gateware/targets/psram_scanout.mk $(PSRAM_HW)/profile
+		Makefile gateware/targets/psram_scanout.mk $(PSRAM_HW)/profile
 	$(PSRAM_PYTHON) -B -m gateware.targets.fpgbc_psram_scanout "$(PSRAM_HW)" $(PSRAM_FLAGS) $(PSRAM_RTL)
 
 $(PSRAM_TOP).json: $(PSRAM_TOP).ys $(PSRAM_TOP).v $(PSRAM_HW)/init_mem_table.vh

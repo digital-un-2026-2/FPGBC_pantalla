@@ -176,8 +176,10 @@ class VideoGowinMIPIDSIPHY(LiteXModule):
     Parámetros
     ----------
     platform : plataforma LiteX o ``None``
-        Si se indica, añade las fuentes RTL y genera la ROM en ``include_dir``.
+        Si se indica, añade las fuentes RTL; ``init_mem.v`` incluye la tabla
+        LPDT versionada que está en su mismo directorio.
     pads : registro con ``lp_{d0,d1,clk}_{p,n}`` y ``hs_{d0,d1,clk}_{p,n}``.
+    include_dir : parámetro conservado para compatibilidad con los SoC.
     clock_domain : dominio de bytes (55 MHz, CLKOUTD÷4 de la PLL de vídeo).
     hs_clock_domain : dominio serie (220 MHz, CLKOUT de la misma PLL).
     sys_clock_domain : 40 MHz de placa para el pulso de ``panel_startup``.

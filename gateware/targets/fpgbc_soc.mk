@@ -10,9 +10,9 @@ SOC_TOP := $(SOC_HW)/fpgbc_soc
 SOC_FS := $(SOC_OUT)/fpgbc_soc_$(SOC_VIDEO).fs
 SOC_GATEWARE := gateware/targets/fpgbc_soc.py gateware/cores/video_mipi.py \
 	gateware/cores/hyperram.py gateware/platforms/fpgbc.py gateware/targets/fpgbc_soc.mk
-SOC_RTL := $(shell find rtl -name '*.v') $(CAPTURE)
+SOC_RTL := $(shell find rtl -name '*.v') $(CAPTURE) rtl/init_sequencer/init_mem_table.vh
 SOC_SIM := $(SOC_OUT)/sim
-SOC_SIM_RTL := $(sort $(wildcard $(MIPI)/*.v $(MIPI)/*/*.v)) rtl/video_source/dsi_line_buffer.v
+SOC_SIM_RTL := $(sort $(wildcard $(MIPI)/*.v $(MIPI)/*/*.v)) $(LINE_BUFFER_RTL)
 
 .PHONY: soc soc-load soc-test
 .SECONDARY: $(SOC_SIM)/video_bars.v $(SOC_SIM)/video_fb.v
@@ -27,7 +27,7 @@ $(SOC_TOP).v $(SOC_TOP).ys $(SOC_TOP).cst &: $(SOC_GATEWARE) $(SOC_RTL)
 	$(PSRAM_PYTHON) -B -m gateware.targets.fpgbc_soc "$(SOC_OUT)" \
 		--video $(SOC_VIDEO) --video-timings $(SOC_TIMINGS)
 
-$(SOC_TOP).json: $(SOC_TOP).v $(SOC_TOP).ys
+$(SOC_TOP).json: $(SOC_TOP).v $(SOC_TOP).ys rtl/init_sequencer/init_mem_table.vh
 	cd "$(SOC_HW)" && $(PSRAM_YOSYS) -Q -q -l synth.log -s fpgbc_soc.ys
 
 # Con PSRAM, los puertos SiP escalares se renombran a [0] como en psram_sip.ys.

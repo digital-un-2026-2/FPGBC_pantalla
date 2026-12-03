@@ -51,8 +51,12 @@
     fork
       check_backlight();
       begin
-        if (!$test$plusargs("full_frames")) check_first_rgb();
-        else check_frames();
+          // Verifica el área completa de los sprites (Y lógica 10 a 25).
+         if ($test$plusargs("full_frames")) begin
+           check_frames();
+           check_first_rgb(2, 26 * 6);
+         end else
+           check_first_rgb(0, 26 * 6);
       end
     join
     $display("PASS TOP: trafico desde pads y control de backlight");
@@ -62,13 +66,13 @@
       $fatal(1, "Backlight no sostenido durante la ráfaga previa al corte");
     stop_clock(0);
     check_start("TOP tras perder CLK_REF");
-    check_first_rgb();
+     check_first_rgb(0, 2);
 
     active_payload();
     if (BL_EN !== 1'b1) $fatal(1, "No se habilitó tras el nuevo END");
     stop_clock(1);
     check_start("TOP tras perder CLK_BYTE");
-    check_first_rgb();
+     check_first_rgb(0, 2);
 
     active_payload();
     if (BL_EN !== 1'b1) $fatal(1, "Backlight apagado antes de probar botón");

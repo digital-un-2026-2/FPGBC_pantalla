@@ -28,8 +28,8 @@ un nombre y color repetidos identifican la misma red en la página.
 |---|---|---|---|
 | Sistema | `FPGBC_TOP`: conexiones, arranque, vídeo y dominios | [Editable](diagrams/system/FPGBC_TOP.drawio) | [PDF](diagrams/system/FPGBC_TOP.pdf) |
 | Inicialización | `INIT_SEQUENCER`: CTRL, A_COUNT, D_COUNT, ROM, FSM y flujo | [Editable](diagrams/init_sequencer/INIT_SEQUENCER.drawio) | [PDF](diagrams/init_sequencer/INIT_SEQUENCER.pdf) |
-| Fuente de vídeo | `PPU_VIDEO_SOURCE`: búfer por línea, escalado ×2 y empaquetado RGB888 | [Editable](diagrams/video_source/PPU_VIDEO_SOURCE.drawio) | [PDF](diagrams/video_source/PPU_VIDEO_SOURCE.pdf) |
-| Fuente anterior | `VIDEO_SOURCE`: VIDEO_TIMING, V_COUNT, COLOR_BARS y empaquetado RGB888 | [Editable](diagrams/video_source/VIDEO_SOURCE.drawio) | [PDF](diagrams/video_source/VIDEO_SOURCE.pdf) |
+| Demo autónoma | `VIDEO_SOURCE`: raster, ROM de fondo, tabla de tres sprites, HUD y empaquetado RGB888 | [Editable](diagrams/video_source/VIDEO_SOURCE.drawio) | [PDF](diagrams/video_source/VIDEO_SOURCE.pdf) |
+| Scanout PPU | `PPU_VIDEO_SOURCE`: búfer por línea, escalado ×2 y empaquetado RGB888 | [Editable](diagrams/video_source/PPU_VIDEO_SOURCE.drawio) | [PDF](diagrams/video_source/PPU_VIDEO_SOURCE.pdf) |
 | Transmisor DSI | `MIPI_TX`: conexiones LP y HS | [Editable](diagrams/mipi_tx/MIPI_TX.drawio) | [PDF](diagrams/mipi_tx/MIPI_TX.pdf) |
 | Transmisor DSI | `LINK_FSM`: arbitraje, temporizador, FSM y flujo | [Editable](diagrams/mipi_tx/LINK_FSM.drawio) | [PDF](diagrams/mipi_tx/LINK_FSM.pdf) |
 | Transmisor DSI | `FRAME_TIMING`: contador, descriptor y secuencia de cuadro | [Editable](diagrams/mipi_tx/FRAME_TIMING.drawio) | [PDF](diagrams/mipi_tx/FRAME_TIMING.pdf) |
@@ -70,16 +70,140 @@ de un productor de prueba e intercala llenado y lectura de dos bancos.
 Cada banco alimenta dos líneas físicas, con cada píxel duplicado en X.
 El [diseño de la fuente](ppu_video_source.md) describe los contratos y plazos.
 
-### VIDEO_SOURCE — fuente anterior de barras
+### VIDEO_SOURCE — escena autónoma
 
 [`video_source`](../rtl/video_source/video_source.v) ofrece una línea mediante
 `VID_REQ` y `VID_LINE_RDY` cuando `INIT_DONE=1` y `ADDR=0`. `VID_RD` consume
 una palabra de 16 bits en ↓; sin lectura, la posición se conserva. `ADDR`
 recorre 1080 palabras y `RGB_PHASE` recorre tres fases por cada dos píxeles.
-[`color_bars`](../rtl/video_source/color_bars.v) calcula ocho barras de 90
-píxeles, por comparaciones de dirección. En orden D0/D1, dos píxeles se
-emiten como `(R0,G0)`, `(B0,R1)`, `(G1,B1)`. El contador vuelve a cero al
-terminar el payload; el encuadre y las cabeceras se generan en `mipi_tx`.
+`v_count` genera el raster lógico de 120 × 120: nueve palabras por X
+(tres pares físicos) y seis líneas físicas por Y. `LINE_END` cierra cada
+línea y tras 720 líneas RGB se vuelve a la primera.
+[`background_rom`](../rtl/video_source/background_rom.v) asigna cada bloque
+lógico de 5 × 5 a un color de la imagen de 24 × 24.
+
+El raster anuncia `NEXT_PIX_X/Y` durante las nueve palabras de la posición
+actual. Dos tablas combinacionales de 7 a 5 bits calculan los cocientes
+por 5; una etapa de 10 bits guarda fila y columna, y otra de 10 bits
+guarda `NEXT_ADDR = ((2 × fila + fila) << 3) + columna`. Son dos sumas
+acotadas y desplazamientos por cableado. Estas etapas separan el mapeo
+de la lectura de la ROM de LUTs y aprovechan los nueve ciclos disponibles
+sin duplicar el raster.
+
+Cuando `PIX_ADV` confirma el cambio lógico en ↓, la ROM registra el color
+siguiente al mismo tiempo que el raster publica la coordenada y `RGB_PHASE=0`.
+El TX consume `VID_WORD` anterior a ese flanco.
+
+[`sprite_layer`](../rtl/video_source/sprite_layer.v) usa las coordenadas
+actuales `PIX_X/Y` (7 bits sin signo) y el origen `SPR_X/Y` (8 bits con signo).
+Calcula `dx/dy` con signo en 9 bits (rango completo −127…255) y comprueba
+`0 ≤ dx,dy < 16`. `{SPR_PATTERN[1:0], dy[3:1]}` selecciona una de las 24
+filas de ROM: `sprite_pattern.hex` (0), `sprite_fixed_pattern.hex` (1) o
+`sprite_cannon.hex` (2). `dx[3:1]` selecciona el bit de izquierda a derecha.
+`SPR_OPAQUE` requiere cobertura, `SPR_ENABLE`, patrón válido y un bit a 1;
+`SPR_RGB` lleva `SPR_COLOR`, incluso si es negro. Las tres instancias reciben
+el mismo `PIX_X/Y`. Cada punto del patrón de 8 × 8 se duplica en ambos ejes
+para cubrir una caja de 16 × 16 en el raster lógico, 96 × 96 en el LCD.
+
+[`sprite_table`](../rtl/video_source/sprite_table.v) guarda tres entradas de
+43 bits en cada banco (pendiente y visible): X e Y con signo de 8 bits,
+`SPR_COLOR[23:0]`, `SPR_PATTERN[1:0]` y `SPR_ENABLE`. En cada ↓ de `CLK_BYTE`
+con `SPR_WR = 1`, toma la entrada completa para el pendiente `SPR_ID[1:0]`
+(0, 1 o 2; 3 no escribe). Con `SPR_APPLY = 1`, copia en paralelo las tres
+entradas pendientes anteriores al flanco al banco visible.
+
+`RST_BYTE` alto en ↓ restaura los tres sprites habilitados, en Y=10:
+invasor rosa (X=12, patrón 0), platillo rojo (X=65, patrón 1) y cañón
+naranja (X=89, patrón 2).
+En placa, `sprite_demo_motion` cuenta pulsos de `FRAME_ADVANCE`. Durante
+cada cuarto cuadro, emite `SET_SPRITE` y `COMMIT` para el invasor rosa,
+esperando `CMD_READY` para ambas transferencias. En el límite de cuadro
+la X visible avanza una posición lógica (6 píxeles del LCD), de 12 a 48
+y regresa a 12.
+
+[`hud_layer`](../rtl/video_source/hud_layer.v) añade una fila de 15 caracteres
+de 8 × 8 en `PIX_Y=0…7`. Dos bancos de 15 registros de 8 bits, pendiente y
+visible, cargan `PUNTOS:0000` seguido de cuatro espacios con `RST_BYTE` alto
+en ↓ de `CLK_BYTE`. Fuera del reset, en cada ↓ con `HUD_WR = 1`, `HUD_CHAR[7:0]`
+se escribe en la posición pendiente `HUD_COL[3:0]`; la columna 15 se ignora.
+En ↓ con `HUD_APPLY = 1`, todo el pendiente anterior al flanco pasa al
+visible. El controlador integrado impide que coincidan una escritura
+y la aplicación en cualquiera de las dos capas.
+
+`PIX_X[6:3]` elige el código del banco visible y
+`{CHAR_CODE[6:0], PIX_Y[2:0]}` direcciona un byte de
+[`hud_font.hex`](../rtl/video_source/hud_font.hex). El bit 7 es el más a
+la izquierda. Los espacios, los códigos fuera de ASCII o sin glifo y los
+bits a cero son transparentes. `HUD_RGB` es `fff080`.
+
+La ROM de glifos es combinacional y se sintetiza como lógica de LUTs. Así
+las máscaras de HUD y sprites usan las coordenadas actuales; al cambiar el
+píxel en ↓, se resuelven con `BG_RGB` y `RGB_PHASE` de la misma posición,
+sin añadir latencia. La mezcla elige el primer píxel opaco en orden HUD,
+sprite 0, sprite 1, sprite 2, fondo; un sprite negro opaco conserva su prioridad.
+[`rgb_word_packer`](../rtl/video_source/rgb_word_packer.v) combina `RGB`
+con `RGB_PHASE` para generar `{G,R}`, `{R,B}` y `{B,G}`.
+Sin `ADV` se mantienen posición, fase y color. El reset síncrono activo
+alto carga `COLORS[0]` en ↓, antes de la oferta habilitada por `INIT_DONE`.
+A 55 MHz se entrega una palabra por ciclo (110 MB/s durante el payload).
+El compositor tiene un ciclo completo entre flancos ↓ (18,18 ns).
+
+#### TOP de publicación de escena
+
+```text
+productor local ── CMD_VALID, SET_SPRITE, WRITE_HUD, COMMIT ──► scene_commit
+                ◄─ CMD_READY, COMMIT_APPLIED ─────────────────┘     ▲
+                                                                    │
+v_count ── FRAME_ADVANCE ───────────────────────────────────────────┘
+scene_commit ── SPR_WR ────► sprite_table ◄── SPR_* del productor
+             ── HUD_WR ────► hud_layer    ◄── HUD_* del productor
+             ── SCENE_APPLY ┬► SPR_APPLY
+                            └► HUD_APPLY
+```
+
+[`scene_commit`](../rtl/video_source/scene_commit.v) controla la publicación.
+`video_source` integra estos bloques en `CLK_BYTE`. Cada señal de comando,
+acuse y control del diagrama es de un bit. Las entradas de datos son
+`SPR_ID[1:0]`, `SPR_X/Y[7:0]` con signo, `SPR_COLOR[23:0]`, `SPR_PATTERN[1:0]`,
+`SPR_ENABLE`, `HUD_COL[3:0]` y `HUD_CHAR[7:0]`. El productor presenta un
+solo selector de operación con `CMD_VALID=1` y mantiene selector y datos
+estables mientras espera, o retira `CMD_VALID` para cancelar una presentación
+no aceptada. No hay cola de entradas.
+
+| Condición antes de ↓ | `CMD_READY` | Acción en ↓ |
+|---|---:|---|
+| `RST_BYTE=1` | 0 | Cancela publicación, limpia `COMMIT_APPLIED` y restaura ambas capas. |
+| Publicación pendiente, sin `FRAME_ADVANCE` | 0 | Espera; no acepta comandos. |
+| Publicación pendiente, con `FRAME_ADVANCE` | 0 | `SCENE_APPLY` copia ambos bancos pendientes a visibles; libera la espera y registra `COMMIT_APPLIED=1`. |
+| Libre, `CMD_VALID=0` | 1 | Ninguna. |
+| Libre, `CMD_VALID=1`, `SET_SPRITE` | 1 | Escribe una entrada pendiente de `sprite_table`. |
+| Libre, `CMD_VALID=1`, `WRITE_HUD` | 1 | Escribe una columna pendiente del HUD (columna 15: sin efecto). |
+| Libre, `CMD_VALID=1`, `COMMIT` | 1 | Marca publicación pendiente, incluso si `FRAME_ADVANCE=1`. |
+| Libre, `CMD_VALID=1`, ningún selector o varios | 1 | Transfiere sin efecto. |
+
+Hay un bit de publicación pendiente y un registro de salida para el acuse,
+que dura un ciclo de reloj. El enable común se evalúa antes de ↓ como
+`!RST_BYTE && pendiente && FRAME_ADVANCE`. El raster emite `FRAME_ADVANCE`
+cuando se consume la última palabra activa; si se pausa `VID_RD`, no se
+publica. El TX toma esa última palabra con la escena anterior. En el mismo
+↓ que publica la escena, el raster y el fondo preparan `(0,0)` en fase 0,
+por lo que la primera palabra del cuadro nuevo ya usa los atributos nuevos.
+
+```text
+Flanco ↓                       fin A   …   fin B   …   fin C
+FRAME_ADVANCE                     1           1           1   (antes de ↓)
+COMMIT aceptado                   ·           1           ·
+Pendiente (antes → después)      0→0         0→1         1→0
+SCENE_APPLY (antes de ↓)          0           0           1
+COMMIT_APPLIED (después de ↓)     0           0           1   (un ciclo)
+Primera palabra tras el límite  anterior    anterior     nueva
+```
+
+El banco escribe un movimiento y dos caracteres antes de A sin publicar;
+prueba también un `COMMIT` entre límites, además del coincidente de B.
+Comprueba que una escritura presentada durante la espera no contamine el lote,
+que el reset cancele una solicitud pendiente, y que se mantengan las 1080
+lecturas por línea activa, incluido el cambio de cuadro.
 
 ## MIPI_TX — control y datapath DSI
 
