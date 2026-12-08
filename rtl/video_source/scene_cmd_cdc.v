@@ -16,6 +16,11 @@ module scene_cmd_cdc (
     input [23:0] SYS_SPR_COLOR,
     input [1:0] SYS_SPR_PATTERN,
     input SYS_SPR_ENABLE,
+    input SYS_WRITE_PAT,
+    input SYS_WRITE_BG,
+    input SYS_WRITE_FONT,
+    input [9:0] SYS_MEM_ADDR,
+    input [23:0] SYS_MEM_DATA,
 
     output SYS_CMD_READY,
     output reg SYS_COMMIT_PENDING,
@@ -36,7 +41,12 @@ module scene_cmd_cdc (
     output signed [7:0] BYTE_SPR_Y,
     output [23:0] BYTE_SPR_COLOR,
     output [1:0] BYTE_SPR_PATTERN,
-    output BYTE_SPR_ENABLE
+    output BYTE_SPR_ENABLE,
+    output BYTE_WRITE_PAT,
+    output BYTE_WRITE_BG,
+    output BYTE_WRITE_FONT,
+    output [9:0] BYTE_MEM_ADDR,
+    output [23:0] BYTE_MEM_DATA
 );
   // ---------------------------------------------------------------------------
   // Dominio CLK_SYS (posedge)
@@ -56,13 +66,18 @@ module scene_cmd_cdc (
   reg [23:0] HOLD_SPR_COLOR;
   reg [1:0] HOLD_SPR_PATTERN;
   reg HOLD_SPR_ENABLE;
+  reg HOLD_WRITE_PAT;
+  reg HOLD_WRITE_BG;
+  reg HOLD_WRITE_FONT;
+  reg [9:0] HOLD_MEM_ADDR;
+  reg [23:0] HOLD_MEM_DATA;
 
   // ---------------------------------------------------------------------------
   // Dominio CLK_BYTE (negedge, contrato común con scene_commit y video_source)
   // ---------------------------------------------------------------------------
   reg REQ_SYNC1, REQ_SYNC2;
-  reg ACK_TOG;
-  reg COMMIT_TOG;
+  reg  ACK_TOG;
+  reg  COMMIT_TOG;
 
   wire SYS_BUSY = (REQ_TOG != ACK_SYNC2);
   assign SYS_CMD_READY = !RST_SYS && !SYS_BUSY;
@@ -89,6 +104,11 @@ module scene_cmd_cdc (
       HOLD_SPR_COLOR     <= 24'd0;
       HOLD_SPR_PATTERN   <= 2'd0;
       HOLD_SPR_ENABLE    <= 1'b0;
+      HOLD_WRITE_PAT     <= 1'b0;
+      HOLD_WRITE_BG      <= 1'b0;
+      HOLD_WRITE_FONT    <= 1'b0;
+      HOLD_MEM_ADDR      <= 10'd0;
+      HOLD_MEM_DATA      <= 24'd0;
     end else begin
       ACK_SYNC1    <= ACK_TOG;
       ACK_SYNC2    <= ACK_SYNC1;
@@ -96,8 +116,7 @@ module scene_cmd_cdc (
       COMMIT_SYNC2 <= COMMIT_SYNC1;
       COMMIT_PREV  <= COMMIT_SYNC2;
 
-      if (SYS_COMMIT_PULSE)
-        SYS_COMMIT_PENDING <= 1'b0;
+      if (SYS_COMMIT_PULSE) SYS_COMMIT_PENDING <= 1'b0;
 
       if (SYS_ACCEPT) begin
         HOLD_SET_SPRITE  <= SYS_SET_SPRITE;
@@ -111,8 +130,14 @@ module scene_cmd_cdc (
         HOLD_SPR_COLOR   <= SYS_SPR_COLOR;
         HOLD_SPR_PATTERN <= SYS_SPR_PATTERN;
         HOLD_SPR_ENABLE  <= SYS_SPR_ENABLE;
+        HOLD_WRITE_PAT   <= SYS_WRITE_PAT;
+        HOLD_WRITE_BG    <= SYS_WRITE_BG;
+        HOLD_WRITE_FONT  <= SYS_WRITE_FONT;
+        HOLD_MEM_ADDR    <= SYS_MEM_ADDR;
+        HOLD_MEM_DATA    <= SYS_MEM_DATA;
         REQ_TOG          <= ~REQ_TOG;
-        if (SYS_COMMIT && !SYS_SET_SPRITE && !SYS_WRITE_HUD)
+        if (SYS_COMMIT && !SYS_SET_SPRITE && !SYS_WRITE_HUD &&
+            !SYS_WRITE_PAT && !SYS_WRITE_BG && !SYS_WRITE_FONT)
           SYS_COMMIT_PENDING <= 1'b1;
       end
     end
@@ -131,6 +156,11 @@ module scene_cmd_cdc (
   assign BYTE_SPR_COLOR   = HOLD_SPR_COLOR;
   assign BYTE_SPR_PATTERN = HOLD_SPR_PATTERN;
   assign BYTE_SPR_ENABLE  = HOLD_SPR_ENABLE;
+  assign BYTE_WRITE_PAT   = HOLD_WRITE_PAT;
+  assign BYTE_WRITE_BG    = HOLD_WRITE_BG;
+  assign BYTE_WRITE_FONT  = HOLD_WRITE_FONT;
+  assign BYTE_MEM_ADDR    = HOLD_MEM_ADDR;
+  assign BYTE_MEM_DATA    = HOLD_MEM_DATA;
 
   always @(negedge CLK_BYTE) begin
     if (RST_BYTE) begin
@@ -141,10 +171,8 @@ module scene_cmd_cdc (
     end else begin
       REQ_SYNC1 <= REQ_TOG;
       REQ_SYNC2 <= REQ_SYNC1;
-      if (BYTE_PENDING && BYTE_CMD_READY)
-        ACK_TOG <= REQ_SYNC2;
-      if (BYTE_COMMIT_APPLIED)
-        COMMIT_TOG <= ~COMMIT_TOG;
+      if (BYTE_PENDING && BYTE_CMD_READY) ACK_TOG <= REQ_SYNC2;
+      if (BYTE_COMMIT_APPLIED) COMMIT_TOG <= ~COMMIT_TOG;
     end
   end
 endmodule

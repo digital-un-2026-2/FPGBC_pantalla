@@ -1,6 +1,11 @@
 `timescale 1ns / 1ps
 
 module sprite_layer_TB;
+  reg CLK_BYTE = 0;
+  always #5 CLK_BYTE = !CLK_BYTE;
+  reg PAT_WR = 0;
+  reg [4:0] PAT_ADDR = 0;
+  reg [7:0] PAT_DATA = 0;
   reg [6:0] PIX_X, PIX_Y;
   reg signed [7:0] SPR_X, SPR_Y;
   reg SPR_ENABLE;
@@ -10,6 +15,7 @@ module sprite_layer_TB;
   wire [23:0] SPR_RGB;
 
   sprite_layer dut (
+      .CLK_BYTE(CLK_BYTE), .PAT_WR(PAT_WR), .PAT_ADDR(PAT_ADDR), .PAT_DATA(PAT_DATA),
       .PIX_X(PIX_X), .PIX_Y(PIX_Y), .SPR_X(SPR_X), .SPR_Y(SPR_Y),
       .SPR_PATTERN(SPR_PATTERN), .SPR_ENABLE(SPR_ENABLE), .SPR_COLOR(SPR_COLOR),
       .SPR_OPAQUE(SPR_OPAQUE), .SPR_RGB(SPR_RGB)
@@ -57,7 +63,22 @@ module sprite_layer_TB;
     comprobar_raster(-2, -7, 1, 24'h12ab34, 1);
     comprobar_raster(89, 10, 1, 24'hff8800, 2);
     comprobar_raster(89, 10, 1, 24'hff8800, 3);
-    $display("PASS sprite_layer: orientación, bordes, huecos, deshabilitado, negro y recortes");
+
+    // Escritura dinámica de patrón: sobrescribe fila 0 del patrón 0 con 8'b1010_0101.
+    PAT_WR = 1;
+    PAT_ADDR = 5'd0;
+    PAT_DATA = 8'b1010_0101;
+    @(negedge CLK_BYTE); #1;
+    PAT_WR = 0;
+    SPR_X = 0; SPR_Y = 0; SPR_ENABLE = 1; SPR_PATTERN = 0; SPR_COLOR = 24'h00ff00;
+    PIX_Y = 0;
+    for (integer x = 0; x < 16; x = x + 1) begin
+      PIX_X = x;
+      #1;
+      if (SPR_OPAQUE !== PAT_DATA[7 - (x >> 1)])
+        $fatal(1, "PAT_WR falló en x=%0d: SPR_OPAQUE=%b", x, SPR_OPAQUE);
+    end
+    $display("PASS sprite_layer: orientación, bordes, huecos, deshabilitado, negro, recortes y PAT_WR");
     $finish;
   end
 endmodule

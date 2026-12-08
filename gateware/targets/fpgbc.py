@@ -136,6 +136,8 @@ class FPGBCTarget(Module):
             Instance("video_source", name="video", **video_ports, o_CMD_READY=cmd_ready,
                      o_FRAME_ADVANCE=frame_advance,
                      i_WRITE_HUD=0, i_HUD_COL=Constant(0, 4), i_HUD_CHAR=Constant(0, 8),
+                     i_WRITE_PAT=0, i_WRITE_BG=0, i_WRITE_FONT=0,
+                     i_MEM_ADDR=Constant(0, 10), i_MEM_DATA=Constant(0, 24),
                      **{f"i_{name}": signal for name, signal in scene_cmd.items()}),
         ]
 

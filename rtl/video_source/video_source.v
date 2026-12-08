@@ -15,6 +15,11 @@ module video_source (
     input [23:0] SPR_COLOR,
     input [1:0] SPR_PATTERN,
     input SPR_ENABLE,
+    input WRITE_PAT,
+    input WRITE_BG,
+    input WRITE_FONT,
+    input [9:0] MEM_ADDR,
+    input [23:0] MEM_DATA,
 
     output VID_REQ,
     output VID_LINE_RDY,
@@ -27,7 +32,7 @@ module video_source (
 );
   wire ADV, AT_START;
   wire PIX_ADV;
-  wire SPR_WR, HUD_WR, SCENE_APPLY;
+  wire SPR_WR, HUD_WR, PAT_WR, BG_WR, FONT_WR, SCENE_APPLY;
   wire [1:0] RGB_PHASE;
   wire [6:0] NEXT_PIX_X, NEXT_PIX_Y;
   wire signed [7:0] SPR0_X, SPR0_Y, SPR1_X, SPR1_Y, SPR2_X, SPR2_Y;
@@ -52,13 +57,17 @@ module video_source (
 
   background_rom background (
       .CLK_BYTE(CLK_BYTE), .RST_BYTE(RST_BYTE), .PIX_ADV(PIX_ADV),
-      .NEXT_PIX_X(NEXT_PIX_X), .NEXT_PIX_Y(NEXT_PIX_Y), .RGB(BG_RGB)
+      .NEXT_PIX_X(NEXT_PIX_X), .NEXT_PIX_Y(NEXT_PIX_Y),
+      .BG_WR(BG_WR), .BG_ADDR(MEM_ADDR), .BG_DATA(MEM_DATA),
+      .RGB(BG_RGB)
   );
 
   scene_commit commit_control (
       .CLK_BYTE(CLK_BYTE), .RST_BYTE(RST_BYTE), .FRAME_ADVANCE(FRAME_ADVANCE),
       .CMD_VALID(CMD_VALID), .SET_SPRITE(SET_SPRITE), .WRITE_HUD(WRITE_HUD), .COMMIT(COMMIT),
+      .WRITE_PAT(WRITE_PAT), .WRITE_BG(WRITE_BG), .WRITE_FONT(WRITE_FONT),
       .CMD_READY(CMD_READY), .SPR_WR(SPR_WR), .HUD_WR(HUD_WR),
+      .PAT_WR(PAT_WR), .BG_WR(BG_WR), .FONT_WR(FONT_WR),
       .SCENE_APPLY(SCENE_APPLY), .COMMIT_APPLIED(COMMIT_APPLIED)
   );
 
@@ -77,16 +86,19 @@ module video_source (
 
   // Las máscaras usan la misma coordenada actual.
   sprite_layer sprite0 (
+      .CLK_BYTE(CLK_BYTE), .PAT_WR(PAT_WR), .PAT_ADDR(MEM_ADDR[4:0]), .PAT_DATA(MEM_DATA[7:0]),
       .PIX_X(PIX_X), .PIX_Y(PIX_Y), .SPR_X(SPR0_X), .SPR_Y(SPR0_Y),
       .SPR_PATTERN(SPR0_PATTERN), .SPR_ENABLE(SPR0_ENABLE), .SPR_COLOR(SPR0_COLOR),
       .SPR_OPAQUE(SPR0_OPAQUE), .SPR_RGB(SPR0_RGB)
   );
   sprite_layer sprite1 (
+      .CLK_BYTE(CLK_BYTE), .PAT_WR(PAT_WR), .PAT_ADDR(MEM_ADDR[4:0]), .PAT_DATA(MEM_DATA[7:0]),
       .PIX_X(PIX_X), .PIX_Y(PIX_Y), .SPR_X(SPR1_X), .SPR_Y(SPR1_Y),
       .SPR_PATTERN(SPR1_PATTERN), .SPR_ENABLE(SPR1_ENABLE), .SPR_COLOR(SPR1_COLOR),
       .SPR_OPAQUE(SPR1_OPAQUE), .SPR_RGB(SPR1_RGB)
   );
   sprite_layer sprite2 (
+      .CLK_BYTE(CLK_BYTE), .PAT_WR(PAT_WR), .PAT_ADDR(MEM_ADDR[4:0]), .PAT_DATA(MEM_DATA[7:0]),
       .PIX_X(PIX_X), .PIX_Y(PIX_Y), .SPR_X(SPR2_X), .SPR_Y(SPR2_Y),
       .SPR_PATTERN(SPR2_PATTERN), .SPR_ENABLE(SPR2_ENABLE), .SPR_COLOR(SPR2_COLOR),
       .SPR_OPAQUE(SPR2_OPAQUE), .SPR_RGB(SPR2_RGB)
@@ -94,6 +106,8 @@ module video_source (
   hud_layer hud (
       .CLK_BYTE(CLK_BYTE), .RST_BYTE(RST_BYTE),
       .HUD_WR(HUD_WR), .HUD_COL(HUD_COL), .HUD_CHAR(HUD_CHAR), .HUD_APPLY(SCENE_APPLY),
+      .FONT_WR(FONT_WR), .FONT_ADDR(MEM_ADDR), .FONT_DATA(MEM_DATA[7:0]),
+      .PIX_ADV(PIX_ADV), .NEXT_PIX_X(NEXT_PIX_X), .NEXT_PIX_Y(NEXT_PIX_Y),
       .PIX_X(PIX_X), .PIX_Y(PIX_Y), .HUD_OPAQUE(HUD_OPAQUE), .HUD_RGB(HUD_RGB)
   );
   assign RGB = HUD_OPAQUE  ? HUD_RGB  :
