@@ -6,6 +6,9 @@
 #define GFX_OP_COMMIT      1u
 #define GFX_OP_WRITE_HUD   2u
 #define GFX_OP_SET_SPRITE  3u
+#define GFX_OP_WRITE_PAT   4u
+#define GFX_OP_WRITE_BG    5u
+#define GFX_OP_WRITE_FONT  6u
 
 /* Máscaras de estado en video_scene_status. */
 #define GFX_STATUS_INIT_DONE      (1u << CSR_VIDEO_SCENE_STATUS_INIT_DONE_OFFSET)
@@ -89,6 +92,62 @@ void gfx_hud_u16(uint8_t col, uint16_t value, uint8_t digits) {
     }
     for (uint8_t i = 0u; i < digits && (uint8_t)(col + i) < GFX_HUD_COLS; ++i) {
         gfx_hud_putc((uint8_t)(col + i), buf[i]);
+    }
+}
+
+static void gfx_mem_write(uint32_t op, uint16_t addr, uint32_t data) {
+    gfx_wait_cmd_ready();
+    video_scene_mem_addr_write((uint32_t)(addr & 0x3FFu));
+    video_scene_mem_data_write(data & 0xFFFFFFu);
+    video_scene_cmd_write(op);
+}
+
+void gfx_pattern_load(uint8_t pattern_id, const uint8_t rows[8]) {
+    if (pattern_id >= GFX_MAX_PATTERNS || rows == 0) {
+        return;
+    }
+    uint16_t base = (uint16_t)pattern_id << 3;
+    for (uint8_t row = 0u; row < 8u; ++row) {
+        gfx_mem_write(GFX_OP_WRITE_PAT, (uint16_t)(base | row), (uint32_t)rows[row]);
+    }
+}
+
+void gfx_bg_set_pixel(uint8_t x, uint8_t y, uint32_t rgb888) {
+    if (x >= GFX_BG_W || y >= GFX_BG_H) {
+        return;
+    }
+    uint16_t addr = (uint16_t)((uint16_t)y * GFX_BG_W + (uint16_t)x);
+    gfx_mem_write(GFX_OP_WRITE_BG, addr, rgb888);
+}
+
+void gfx_bg_fill(uint32_t rgb888) {
+    for (uint16_t addr = 0u; addr < GFX_BG_PIXELS; ++addr) {
+        gfx_mem_write(GFX_OP_WRITE_BG, addr, rgb888);
+    }
+}
+
+void gfx_bg_load(const uint32_t pixels[GFX_BG_PIXELS]) {
+    if (pixels == 0) {
+        return;
+    }
+    for (uint16_t addr = 0u; addr < GFX_BG_PIXELS; ++addr) {
+        gfx_mem_write(GFX_OP_WRITE_BG, addr, pixels[addr]);
+    }
+}
+
+void gfx_font_load_glyph(char ascii, const uint8_t rows[8]) {
+    if (rows == 0) {
+        return;
+    }
+    uint16_t base = (uint16_t)((uint8_t)ascii & 0x7Fu) << 3;
+    for (uint8_t row = 0u; row < GFX_FONT_ROWS; ++row) {
+        gfx_mem_write(GFX_OP_WRITE_FONT, (uint16_t)(base | row), (uint32_t)rows[row]);
+    }
+}
+
+void gfx_font_clear(void) {
+    for (uint16_t addr = 0u; addr < (GFX_FONT_GLYPHS * GFX_FONT_ROWS); ++addr) {
+        gfx_mem_write(GFX_OP_WRITE_FONT, addr, 0u);
     }
 }
 

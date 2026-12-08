@@ -16,7 +16,10 @@ module sprite_demo_motion_TB;
   scene_commit controller (
       .CLK_BYTE(clk), .RST_BYTE(rst), .FRAME_ADVANCE(frame_advance),
       .CMD_VALID(valid), .SET_SPRITE(set_sprite), .WRITE_HUD(1'b0), .COMMIT(commit),
-      .CMD_READY(ready), .SPR_WR(spr_wr), .HUD_WR(), .SCENE_APPLY(), .COMMIT_APPLIED(applied)
+      .WRITE_PAT(1'b0), .WRITE_BG(1'b0), .WRITE_FONT(1'b0),
+      .CMD_READY(ready), .SPR_WR(spr_wr), .HUD_WR(),
+      .PAT_WR(), .BG_WR(), .FONT_WR(),
+      .SCENE_APPLY(), .COMMIT_APPLIED(applied)
   );
 
   always @(negedge clk) begin

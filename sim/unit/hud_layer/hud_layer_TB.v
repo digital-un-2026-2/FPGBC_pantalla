@@ -8,7 +8,12 @@ module hud_layer_TB;
   reg HUD_WR = 0, HUD_APPLY = 0;
   reg [3:0] HUD_COL = 0;
   reg [7:0] HUD_CHAR = 0;
-  reg [6:0] PIX_X, PIX_Y;
+  reg FONT_WR = 0;
+  reg [9:0] FONT_ADDR = 0;
+  reg [7:0] FONT_DATA = 0;
+  reg PIX_ADV = 0;
+  reg [6:0] NEXT_PIX_X = 0, NEXT_PIX_Y = 0;
+  reg [6:0] PIX_X = 0, PIX_Y = 0;
   wire HUD_OPAQUE;
   wire [23:0] HUD_RGB;
   reg [0:63] MASK;
@@ -18,9 +23,14 @@ module hud_layer_TB;
   `include "hud_reference.vh"
 
   task automatic check_pixel(input integer x, y, input bit opaque);
+    NEXT_PIX_X = x;
+    NEXT_PIX_Y = y;
+    PIX_ADV = 1;
+    @(negedge CLK_BYTE);
     PIX_X = x;
     PIX_Y = y;
     #1;
+    PIX_ADV = 0;
     if ({HUD_OPAQUE, HUD_RGB} !== {opaque, 24'hfff080})
       $fatal(1, "(%0d,%0d) ASCII %h: opacidad %b (esperada %b), RGB=%h",
              x, y, dut.CHAR_CODE, HUD_OPAQUE, opaque, HUD_RGB);
@@ -105,7 +115,19 @@ module hud_layer_TB;
     hud_step(0, 1, 0, 0);
     check_code(14, 8'hd0);
     check_pixel(14*8 + 1, 6, 0);
-    $display("PASS: HUD, reset, columna 15, escritura y publicación simultáneas y 128 códigos ASCII");
+
+    // Escritura dinámica de fuente (FONT_WR): carga fila 3 del carácter 'A' (0x41) = 8'b1100_0011.
+    FONT_WR = 1;
+    FONT_ADDR = {7'h41, 3'd3};
+    FONT_DATA = 8'b1100_0011;
+    @(negedge CLK_BYTE); #1;
+    FONT_WR = 0;
+    hud_step(1, 0, 14, "A");
+    hud_step(0, 1, 0, 0);
+    for (integer x = 0; x < 8; x = x + 1)
+      check_pixel(14*8 + x, 3, FONT_DATA[7 - x]);
+
+    $display("PASS: HUD, reset, columna 15, escritura/publicación, 128 ASCII y FONT_WR");
     $finish;
   end
 endmodule

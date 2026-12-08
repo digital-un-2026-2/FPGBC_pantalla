@@ -105,8 +105,10 @@ class VideoSceneMIPIDSIPHY(LiteXModule):
             CSRField("col",  size=4, description="Columna HUD (0..14)."),
             CSRField("char", size=8, description="Código ASCII de 7 bits."),
         ])
+        self._mem_addr = CSRStorage(10, description="Dirección destino: patrón (0..23), fondo (0..575) o fuente (0..1023).")
+        self._mem_data = CSRStorage(24, description="Dato: [7:0] patrón/fuente, [23:0] RGB888 fondo.")
         self._cmd = CSRStorage(fields=[
-            CSRField("op", size=2, description="1=COMMIT, 2=WRITE_HUD, 3=SET_SPRITE."),
+            CSRField("op", size=3, description="1=COMMIT, 2=WRITE_HUD, 3=SET_SPRITE, 4=WRITE_PAT, 5=WRITE_BG, 6=WRITE_FONT."),
         ])
         self._status = CSRStatus(fields=[
             CSRField("init_done",      size=1, description="Secuencia LPDT completa."),
@@ -147,6 +149,11 @@ class VideoSceneMIPIDSIPHY(LiteXModule):
         byte_spr_color     = Signal(24)
         byte_spr_pattern   = Signal(2)
         byte_spr_enable    = Signal()
+        byte_write_pat     = Signal()
+        byte_write_bg      = Signal()
+        byte_write_font    = Signal()
+        byte_mem_addr      = Signal(10)
+        byte_mem_data      = Signal(24)
         byte_cmd_ready     = Signal()
         byte_commit_applied = Signal()
 
@@ -200,6 +207,11 @@ class VideoSceneMIPIDSIPHY(LiteXModule):
                 i_SYS_SPR_COLOR      = self._sprite_color.storage,
                 i_SYS_SPR_PATTERN    = self._sprite_cfg.fields.pattern,
                 i_SYS_SPR_ENABLE     = self._sprite_cfg.fields.enable,
+                i_SYS_WRITE_PAT      = (self._cmd.fields.op == 4),
+                i_SYS_WRITE_BG       = (self._cmd.fields.op == 5),
+                i_SYS_WRITE_FONT     = (self._cmd.fields.op == 6),
+                i_SYS_MEM_ADDR       = self._mem_addr.storage,
+                i_SYS_MEM_DATA       = self._mem_data.storage,
                 o_SYS_CMD_READY      = sys_cmd_ready,
                 o_SYS_COMMIT_PENDING = sys_commit_pending,
                 **byte_domain,
@@ -217,6 +229,11 @@ class VideoSceneMIPIDSIPHY(LiteXModule):
                 o_BYTE_SPR_COLOR     = byte_spr_color,
                 o_BYTE_SPR_PATTERN   = byte_spr_pattern,
                 o_BYTE_SPR_ENABLE    = byte_spr_enable,
+                o_BYTE_WRITE_PAT     = byte_write_pat,
+                o_BYTE_WRITE_BG      = byte_write_bg,
+                o_BYTE_WRITE_FONT    = byte_write_font,
+                o_BYTE_MEM_ADDR      = byte_mem_addr,
+                o_BYTE_MEM_DATA      = byte_mem_data,
             ),
             Instance("video_source", name="dsi_video_source",
                 **byte_domain,
@@ -234,6 +251,11 @@ class VideoSceneMIPIDSIPHY(LiteXModule):
                 i_SPR_COLOR      = byte_spr_color,
                 i_SPR_PATTERN    = byte_spr_pattern,
                 i_SPR_ENABLE     = byte_spr_enable,
+                i_WRITE_PAT      = byte_write_pat,
+                i_WRITE_BG       = byte_write_bg,
+                i_WRITE_FONT     = byte_write_font,
+                i_MEM_ADDR       = byte_mem_addr,
+                i_MEM_DATA       = byte_mem_data,
                 o_VID_REQ        = vid_req,
                 o_VID_LINE_RDY   = vid_line_rdy,
                 o_VID_WORD       = vid_word,

@@ -107,10 +107,15 @@ Si tu juego no usa alguno de los sprites desde el arranque, ocúltalo explícita
 | `GFX_SCREEN_W`, `GFX_SCREEN_H` | `120` | Ancho y alto lógico de la pantalla |
 | `GFX_MAX_SPRITES` | `3` | Slots de sprite disponibles (`id = 0, 1, 2`) |
 | `GFX_SPRITE_W`, `GFX_SPRITE_H` | `16` | Tamaño lógico de un sprite |
-| `GFX_PAT_INVADER` | `0` | Patrón ROM: invasor |
-| `GFX_PAT_SAUCER` | `1` | Patrón ROM: platillo |
-| `GFX_PAT_CANNON` | `2` | Patrón ROM: cañón |
+| `GFX_MAX_PATTERNS` | `3` | Patrones de sprite disponibles (`0..2`, cada uno `8 × 8` bits) |
+| `GFX_PAT_INVADER` | `0` | Patrón por defecto: invasor (sobrescribible en RAM) |
+| `GFX_PAT_SAUCER` | `1` | Patrón por defecto: platillo (sobrescribible en RAM) |
+| `GFX_PAT_CANNON` | `2` | Patrón por defecto: cañón (sobrescribible en RAM) |
+| `GFX_BG_W`, `GFX_BG_H` | `24` | Ancho y alto de la rejilla de fondo RGB888 (escalada ×5 a `120 × 120`) |
+| `GFX_BG_PIXELS` | `576` | Total de píxeles del fondo (`24 × 24`) |
 | `GFX_HUD_COLS` | `15` | Columnas de texto en el HUD (`col = 0..14`) |
+| `GFX_FONT_GLYPHS` | `128` | Glifos ASCII de 7 bits en la memoria de fuente (`0..127`) |
+| `GFX_FONT_ROWS` | `8` | Filas de 8 bits por cada glifo del HUD |
 | `GFX_RGB(r, g, b)` | 24 bits | Construye un color RGB888 (ej. `GFX_RGB(255, 0, 128)`) |
 
 ---
@@ -155,8 +160,32 @@ void gfx_hud_u16(uint8_t col, uint16_t value, uint8_t digits);
 - `c`: carácter ASCII de 7 bits (`0..127`).
 - `gfx_hud_u16(7, 42, 4)` escribe `"0042"` a partir de la columna 7 (acepta de 1 a 5 dígitos, rellena con ceros a la izquierda y recorta si supera la columna 14).
 
-> **Caracteres disponibles en la fuente actual ([`hud_font.hex`](../rtl/video_source/hud_font.hex)):**
-> actualmente solo tienen glifo definido los dígitos **`0`–`9`**, el símbolo **`:`** y las letras mayúsculas **`N`, `O`, `P`, `S`, `T`, `U`** (las necesarias para `"PUNTOS:"`). El espacio (`' '`) y cualquier otro código ASCII (incluidas minúsculas y las demás letras) se muestran **en blanco / transparentes**. Si el juego necesita más letras o símbolos, agrega sus glifos de `8 × 8` bytes en `rtl/video_source/hud_font.hex` y recompila el bitstream (ver sección 6).
+> **Caracteres por defecto en la fuente inicial ([`hud_font.hex`](../rtl/video_source/hud_font.hex)):**
+> al salir de reset solo tienen glifo precargado los dígitos **`0`–`9`**, el símbolo **`:`** y las letras mayúsculas **`N`, `O`, `P`, `S`, `T`, `U`** (las necesarias para `"PUNTOS:"`). El resto de códigos ASCII arranca vacío hasta cargarlos en tiempo de ejecución con `gfx_font_load_glyph()` (ver subsección siguiente) o modificar `hud_font.hex`.
+
+### Carga dinámica de gráficos (sprites, fondo y fuente HUD)
+
+Los juegos cargados desde cartucho o serial pueden reemplazar los patrones de sprite, el fondo `24 × 24` y la fuente del HUD **en tiempo de ejecución sin resintetizar la FPGA**:
+
+```c
+void gfx_pattern_load(uint8_t pattern_id, const uint8_t rows[8]);
+
+void gfx_bg_set_pixel(uint8_t x, uint8_t y, uint32_t rgb888);
+void gfx_bg_fill(uint32_t rgb888);
+void gfx_bg_load(const uint32_t pixels[GFX_BG_PIXELS]);
+
+void gfx_font_load_glyph(char ascii, const uint8_t rows[8]);
+void gfx_font_clear(void);
+```
+
+- **`gfx_pattern_load(pattern_id, rows)`**: escribe las 8 filas de 8 bits del patrón `pattern_id` (`0..2`). En cada byte el bit 7 (`0x80`) es el píxel izquierdo; el hardware escala cada bit a `2 × 2` píxeles lógicos (`16 × 16` total).
+- **`gfx_bg_set_pixel(x, y, rgb888)`**: escribe el color RGB888 de la celda `(x, y)` del fondo (`x`, `y` en `0..23`, dirección interna `y * 24 + x`).
+- **`gfx_bg_fill(rgb888)`**: rellena las 576 celdas del fondo con un color sólido.
+- **`gfx_bg_load(pixels)`**: carga las 576 palabras RGB888 en orden fila por fila (*row-major*, `pixels[y * 24 + x]`).
+- **`gfx_font_load_glyph(ascii, rows)`**: escribe las 8 filas de 8 bits (bit 7 a la izquierda) del carácter `ascii & 0x7F` en la memoria de fuente del HUD.
+- **`gfx_font_clear()`**: pone en `0` los 128 × 8 bytes de la fuente (útil antes de cargar el juego de caracteres propio).
+
+> **Efecto y rendimiento:** estas escrituras modifican directamente las memorias internas del motor de vídeo (`PATTERN`, `COLORS` y `FONT`) sin esperar `gfx_commit()` ni activar `commit_pending`. Cargar los 3 patrones, el fondo completo y toda la fuente toma menos de **0,2 ms**; lo recomendado es hacerlo una vez al inicializar el juego (tras `gfx_wait_panel_ready()` y con sprites ocultos antes del primer `gfx_commit(true)`).
 
 ### Publicación atómica (`COMMIT`) y VSync
 
@@ -268,21 +297,55 @@ int main(void) {
 }
 ```
 
+### Ejemplo 3: Cargar sprites, fondo y fuente dinámicamente al iniciar el juego
+
+```c
+static const uint8_t pat_raqueta[8] = {
+    0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0, 0xC0
+};
+static const uint8_t pat_pelota[8] = {
+    0xC0, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+};
+static const uint8_t glifo_A[8] = {
+    0x3C, 0x66, 0x66, 0x7E, 0x66, 0x66, 0x66, 0x00
+};
+
+void cargar_assets(void) {
+    gfx_wait_panel_ready();
+
+    /* 1. Patrones de sprite */
+    gfx_pattern_load(GFX_PAT_INVADER, pat_raqueta);
+    gfx_pattern_load(GFX_PAT_SAUCER,  pat_pelota);
+
+    /* 2. Fondo 24x24 */
+    gfx_bg_fill(GFX_RGB(0x0A, 0x2A, 0x18));
+    for (uint8_t x = 0; x < GFX_BG_W; ++x) {
+        gfx_bg_set_pixel(x, 0,  GFX_RGB(0xC8, 0xC8, 0xC8));
+        gfx_bg_set_pixel(x, 23, GFX_RGB(0xC8, 0xC8, 0xC8));
+    }
+
+    /* 3. Glifos del HUD */
+    gfx_font_clear();
+    gfx_font_load_glyph('A', glifo_A);
+}
+```
+
 ---
 
-## 6. Personalización de gráficos en ROM
+## 6. Gráficos por defecto en ROM vs. carga dinámica
 
-Si el equipo del juego quiere cambiar los sprites, la fuente del HUD o el fondo sin tocar Verilog:
+Los archivos `.hex` de `rtl/video_source/` definen el **contenido inicial tras configuración/reset** de la FPGA:
 
-| Recurso | Archivo | Formato |
-| :--- | :--- | :--- |
-| Patrón 0 (`GFX_PAT_INVADER`) | [`rtl/video_source/sprite_pattern.hex`](../rtl/video_source/sprite_pattern.hex) | 8 bytes (`8 × 8` bits, MSB a la izquierda, se escala ×2 a `16 × 16` lógicos) |
-| Patrón 1 (`GFX_PAT_SAUCER`) | [`rtl/video_source/sprite_fixed_pattern.hex`](../rtl/video_source/sprite_fixed_pattern.hex) | 8 bytes (`8 × 8` bits, MSB a la izquierda) |
-| Patrón 2 (`GFX_PAT_CANNON`) | [`rtl/video_source/sprite_cannon.hex`](../rtl/video_source/sprite_cannon.hex) | 8 bytes (`8 × 8` bits, MSB a la izquierda) |
-| Fuente del HUD | [`rtl/video_source/hud_font.hex`](../rtl/video_source/hud_font.hex) | 128 glifos × 8 bytes a partir de `ASCII × 8` (bit 7 a la izquierda) |
-| Fondo | [`rtl/video_source/video_image.hex`](../rtl/video_source/video_image.hex) | Imagen `24 × 24` RGB888 empaquetada (ver [formato en desarrollo.md](desarrollo.md#imagen-de-prueba)) |
+| Recurso | Archivo por defecto | Formato | Carga en ejecución (`gfx.h`) |
+| :--- | :--- | :--- | :--- |
+| Patrón 0 (`GFX_PAT_INVADER`) | [`rtl/video_source/sprite_pattern.hex`](../rtl/video_source/sprite_pattern.hex) | 8 bytes (`8 × 8` bits, MSB a la izquierda, escalado ×2) | `gfx_pattern_load(0, rows)` |
+| Patrón 1 (`GFX_PAT_SAUCER`) | [`rtl/video_source/sprite_fixed_pattern.hex`](../rtl/video_source/sprite_fixed_pattern.hex) | 8 bytes (`8 × 8` bits, MSB a la izquierda) | `gfx_pattern_load(1, rows)` |
+| Patrón 2 (`GFX_PAT_CANNON`) | [`rtl/video_source/sprite_cannon.hex`](../rtl/video_source/sprite_cannon.hex) | 8 bytes (`8 × 8` bits, MSB a la izquierda) | `gfx_pattern_load(2, rows)` |
+| Fuente del HUD | [`rtl/video_source/hud_font.hex`](../rtl/video_source/hud_font.hex) | 128 glifos × 8 bytes en `ASCII × 8` (bit 7 a la izquierda) | `gfx_font_load_glyph(c, rows)` / `gfx_font_clear()` |
+| Fondo | [`rtl/video_source/video_image.hex`](../rtl/video_source/video_image.hex) | Imagen `24 × 24` RGB888 (ver [desarrollo.md](desarrollo.md#imagen-de-prueba)) | `gfx_bg_set_pixel()` / `gfx_bg_fill()` / `gfx_bg_load()` |
 
-Tras editar cualquiera de estos archivos es necesario recompilar el bitstream (y actualizar las referencias de simulación si ejecutas `make test`).
+- **Para juegos en cartucho o múltiples juegos sobre un mismo bitstream:** usa las funciones de carga dinámica de `gfx.h` durante el arranque del firmware; no hace falta editar `.hex` ni resintetizar la FPGA.
+- **Para cambiar la pantalla de arranque por defecto:** edita los `.hex` y recompila el bitstream (actualizando las referencias si ejecutas `make test`).
 
 ---
 
@@ -295,16 +358,18 @@ Para depuración por UARTBone o integración directa en el SoC LiteX (`gateware/
 | `video_scene_sprite_cfg` | RW | `[1:0] id`, `[3:2] pattern`, `[4] enable`, `[12:5] x` (con signo), `[20:13] y` (con signo) |
 | `video_scene_sprite_color` | RW | `[23:0] rgb` (RGB888) |
 | `video_scene_hud_cfg` | RW | `[3:0] col` (`0..14`), `[11:4] char` (ASCII 7 bits) |
-| `video_scene_cmd` | RW | `[1:0] op`: `1 = COMMIT`, `2 = WRITE_HUD`, `3 = SET_SPRITE` (`0` no dispara operación) |
+| `video_scene_mem_addr` | RW | `[9:0] addr`: patrón (`0..23` = `{pat[1:0], row[2:0]}`), fondo (`0..575` = `y * 24 + x`) o fuente (`0..1023` = `{ascii[6:0], row[2:0]}`) |
+| `video_scene_mem_data` | RW | `[23:0] data`: `[7:0]` fila de bits para patrón/fuente; `[23:0]` color RGB888 para fondo |
+| `video_scene_cmd` | RW | `[2:0] op`: `1 = COMMIT`, `2 = WRITE_HUD`, `3 = SET_SPRITE`, `4 = WRITE_PAT`, `5 = WRITE_BG`, `6 = WRITE_FONT` (`0` y `7` sin efecto) |
 | `video_scene_status` | RO | `[0] init_done`, `[1] ready`, `[2] lock`, `[3] iso`, `[4] cmd_ready`, `[5] commit_pending` |
 
-**Orden de escritura por CSR / UARTBone:** comprobar `video_scene_status.cmd_ready == 1`, escribir primero los registros de datos (`sprite_color` + `sprite_cfg`, o `hud_cfg`) y por último escribir `video_scene_cmd` para disparar la transferencia CDC hacia `CLK_BYTE`.
+**Orden de escritura por CSR / UARTBone:** comprobar `video_scene_status.cmd_ready == 1`, escribir primero los registros de datos (`sprite_color` + `sprite_cfg`, `hud_cfg`, o `mem_addr` + `mem_data`) y por último escribir `video_scene_cmd` para disparar la transferencia CDC hacia `CLK_BYTE`.
 
 ---
 
-## 8. Límites actuales (versión base)
+## 8. Límites actuales
 
-- **3 sprites simultáneos** (`id = 0..2`) y **3 patrones fijos en ROM** (`0..2`).
-- **Fuente HUD acotada** a `0–9`, `:`, `N, O, P, S, T, U` y espacio (ampliable editando `hud_font.hex`).
-- **Fondo fijo en ROM** (`rtl/video_source/video_image.hex`).
-- Si el juego necesita más sprites o cargar patrones/fondo dinámicamente desde cartucho/PSRAM, la firma de `gfx.h` se puede ampliar sin romper las funciones existentes.
+- **3 sprites simultáneos** (`id = 0..2`) y **3 patrones simultáneos** (`0..2`, `8 × 8` bits escalados ×2 a `16 × 16` lógicos), recargables dinámicamente desde software.
+- **Fondo de `24 × 24` RGB888** (escalado ×5 a `120 × 120` lógicos), recargable dinámicamente en BSRAM dual-port (`DPX9B`).
+- **HUD de 15 columnas** en `y = 0..7` con color fijo `#FFF080` y **128 glifos `8 × 8`** recargables dinámicamente en BSRAM dual-port (`DPX9B`).
+- Las escrituras de patrones, fondo y fuente (`op = 4, 5, 6`) se aplican de inmediato en la memoria activa sin doble búfer; se recomienda realizarlas en inicialización o durante pausas entre escenas.

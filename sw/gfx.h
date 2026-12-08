@@ -13,13 +13,21 @@
 #define GFX_SPRITE_W      16
 #define GFX_SPRITE_H      16
 
-/* Patrones de sprite disponibles en ROM. */
+/* Patrones de sprite (3 patrones de 8x8 bits escalados 2x a 16x16 lógicos). */
+#define GFX_MAX_PATTERNS  3u
 #define GFX_PAT_INVADER   0u
 #define GFX_PAT_SAUCER    1u
 #define GFX_PAT_CANNON    2u
 
-/* Barra HUD superior: 15 columnas (0..14), ASCII de 7 bits. */
+/* Fondo RGB888: rejilla de 24x24 (escalada 5x a 120x120 lógicos). */
+#define GFX_BG_W          24u
+#define GFX_BG_H          24u
+#define GFX_BG_PIXELS     (GFX_BG_W * GFX_BG_H)
+
+/* Barra HUD superior: 15 columnas (0..14), ASCII de 7 bits (128 glifos 8x8). */
 #define GFX_HUD_COLS      15u
+#define GFX_FONT_GLYPHS   128u
+#define GFX_FONT_ROWS     8u
 
 /* Helper para construir colores RGB888 de 24 bits. */
 #define GFX_RGB(r, g, b) \
@@ -38,6 +46,14 @@ void gfx_sprite_hide(uint8_t id);
 void gfx_hud_putc(uint8_t col, char c);
 void gfx_hud_puts(uint8_t col, const char *s);
 void gfx_hud_u16(uint8_t col, uint16_t value, uint8_t digits);
+
+/* Carga dinámica de patrones de sprite, fondo y fuente del HUD. */
+void gfx_pattern_load(uint8_t pattern_id, const uint8_t rows[8]);
+void gfx_bg_set_pixel(uint8_t x, uint8_t y, uint32_t rgb888);
+void gfx_bg_fill(uint32_t rgb888);
+void gfx_bg_load(const uint32_t pixels[GFX_BG_PIXELS]);
+void gfx_font_load_glyph(char ascii, const uint8_t rows[8]);
+void gfx_font_clear(void);
 
 /* Publicación atómica al inicio del siguiente cuadro (VSync). */
 void gfx_commit(bool wait_vsync);

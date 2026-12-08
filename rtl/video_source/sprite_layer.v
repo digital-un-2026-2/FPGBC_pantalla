@@ -1,4 +1,8 @@
 module sprite_layer (
+    input CLK_BYTE,
+    input PAT_WR,
+    input [4:0] PAT_ADDR,
+    input [7:0] PAT_DATA,
     input [6:0] PIX_X,
     input [6:0] PIX_Y,
     input signed [7:0] SPR_X,
@@ -10,13 +14,16 @@ module sprite_layer (
     output SPR_OPAQUE,
     output [23:0] SPR_RGB
 );
-  reg [7:0] PATTERN [0:23];
+  reg [7:0] PATTERN[0:23];
   initial begin
     $readmemh("sprite_pattern.hex", PATTERN, 0, 7);
     $readmemh("sprite_fixed_pattern.hex", PATTERN, 8, 15);
     $readmemh("sprite_cannon.hex", PATTERN, 16, 23);
   end
 
+  always @(negedge CLK_BYTE) begin
+    if (PAT_WR && (PAT_ADDR < 5'd24)) PATTERN[PAT_ADDR] <= PAT_DATA;
+  end
   // El rango completo de la resta es −127…255, incluso fuera del raster visible.
   wire signed [8:0] DX = $signed({2'b00, PIX_X}) - $signed({SPR_X[7], SPR_X});
   wire signed [8:0] DY = $signed({2'b00, PIX_Y}) - $signed({SPR_Y[7], SPR_Y});

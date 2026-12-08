@@ -15,6 +15,11 @@ module scene_cmd_cdc_TB;
   reg [23:0] SYS_SPR_COLOR = 24'd0;
   reg [1:0] SYS_SPR_PATTERN = 2'd0;
   reg SYS_SPR_ENABLE = 1'b0;
+  reg SYS_WRITE_PAT = 1'b0;
+  reg SYS_WRITE_BG = 1'b0;
+  reg SYS_WRITE_FONT = 1'b0;
+  reg [9:0] SYS_MEM_ADDR = 10'd0;
+  reg [23:0] SYS_MEM_DATA = 24'd0;
 
   wire SYS_CMD_READY;
   wire SYS_COMMIT_PENDING;
@@ -31,7 +36,10 @@ module scene_cmd_cdc_TB;
   wire [23:0] BYTE_SPR_COLOR;
   wire [1:0] BYTE_SPR_PATTERN;
   wire BYTE_SPR_ENABLE;
-  wire BYTE_CMD_READY, SPR_WR, HUD_WR, SCENE_APPLY, BYTE_COMMIT_APPLIED;
+  wire BYTE_WRITE_PAT, BYTE_WRITE_BG, BYTE_WRITE_FONT;
+  wire [9:0] BYTE_MEM_ADDR;
+  wire [23:0] BYTE_MEM_DATA;
+  wire BYTE_CMD_READY, SPR_WR, HUD_WR, PAT_WR, BG_WR, FONT_WR, SCENE_APPLY, BYTE_COMMIT_APPLIED;
 
   wire signed [7:0] SPR0_X, SPR0_Y, SPR1_X, SPR1_Y, SPR2_X, SPR2_Y;
   wire [23:0] SPR0_COLOR, SPR1_COLOR, SPR2_COLOR;
@@ -50,6 +58,9 @@ module scene_cmd_cdc_TB;
       .SYS_SPR_ID(SYS_SPR_ID), .SYS_SPR_X(SYS_SPR_X), .SYS_SPR_Y(SYS_SPR_Y),
       .SYS_SPR_COLOR(SYS_SPR_COLOR), .SYS_SPR_PATTERN(SYS_SPR_PATTERN),
       .SYS_SPR_ENABLE(SYS_SPR_ENABLE),
+      .SYS_WRITE_PAT(SYS_WRITE_PAT), .SYS_WRITE_BG(SYS_WRITE_BG),
+      .SYS_WRITE_FONT(SYS_WRITE_FONT),
+      .SYS_MEM_ADDR(SYS_MEM_ADDR), .SYS_MEM_DATA(SYS_MEM_DATA),
       .SYS_CMD_READY(SYS_CMD_READY), .SYS_COMMIT_PENDING(SYS_COMMIT_PENDING),
       .CLK_BYTE(CLK_BYTE), .RST_BYTE(RST_BYTE),
       .BYTE_CMD_READY(BYTE_CMD_READY), .BYTE_COMMIT_APPLIED(BYTE_COMMIT_APPLIED),
@@ -58,15 +69,21 @@ module scene_cmd_cdc_TB;
       .BYTE_HUD_COL(BYTE_HUD_COL), .BYTE_HUD_CHAR(BYTE_HUD_CHAR),
       .BYTE_SPR_ID(BYTE_SPR_ID), .BYTE_SPR_X(BYTE_SPR_X), .BYTE_SPR_Y(BYTE_SPR_Y),
       .BYTE_SPR_COLOR(BYTE_SPR_COLOR), .BYTE_SPR_PATTERN(BYTE_SPR_PATTERN),
-      .BYTE_SPR_ENABLE(BYTE_SPR_ENABLE)
+      .BYTE_SPR_ENABLE(BYTE_SPR_ENABLE),
+      .BYTE_WRITE_PAT(BYTE_WRITE_PAT), .BYTE_WRITE_BG(BYTE_WRITE_BG),
+      .BYTE_WRITE_FONT(BYTE_WRITE_FONT),
+      .BYTE_MEM_ADDR(BYTE_MEM_ADDR), .BYTE_MEM_DATA(BYTE_MEM_DATA)
   );
 
   scene_commit commit_u (
       .CLK_BYTE(CLK_BYTE), .RST_BYTE(RST_BYTE),
       .CMD_VALID(BYTE_CMD_VALID), .SET_SPRITE(BYTE_SET_SPRITE),
       .WRITE_HUD(BYTE_WRITE_HUD), .COMMIT(BYTE_COMMIT),
+      .WRITE_PAT(BYTE_WRITE_PAT), .WRITE_BG(BYTE_WRITE_BG),
+      .WRITE_FONT(BYTE_WRITE_FONT),
       .FRAME_ADVANCE(FRAME_ADVANCE),
       .CMD_READY(BYTE_CMD_READY), .SPR_WR(SPR_WR), .HUD_WR(HUD_WR),
+      .PAT_WR(PAT_WR), .BG_WR(BG_WR), .FONT_WR(FONT_WR),
       .SCENE_APPLY(SCENE_APPLY), .COMMIT_APPLIED(BYTE_COMMIT_APPLIED)
   );
 
@@ -170,7 +187,29 @@ module scene_cmd_cdc_TB;
       $fatal(1);
     end
 
-    $display("PASS scene_cmd_cdc: CDC 40MHz->55MHz, SET_SPRITE, COMMIT y acuse FRAME_ADVANCE");
+    // 3. WRITE_BG a través del CDC: debe llegar con dirección/dato sin activar COMMIT_PENDING.
+    while (!SYS_CMD_READY) @(posedge CLK_SYS);
+    @(negedge CLK_SYS);
+    SYS_CMD_VALID  = 1'b1;
+    SYS_WRITE_BG   = 1'b1;
+    SYS_MEM_ADDR   = 10'd321;
+    SYS_MEM_DATA   = 24'h0a2a18;
+    @(posedge CLK_SYS);
+    #1;
+    SYS_CMD_VALID  = 1'b0;
+    SYS_WRITE_BG   = 1'b0;
+    guard = 0;
+    while (!BG_WR && guard < 30) begin
+      @(negedge CLK_BYTE);
+      guard = guard + 1;
+    end
+    if (!BG_WR || BYTE_MEM_ADDR !== 10'd321 || BYTE_MEM_DATA !== 24'h0a2a18 || SYS_COMMIT_PENDING !== 1'b0) begin
+      $display("FAIL: WRITE_BG CDC incorrecto (BG_WR=%b addr=%0d data=%06h pend=%b)",
+               BG_WR, BYTE_MEM_ADDR, BYTE_MEM_DATA, SYS_COMMIT_PENDING);
+      $fatal(1);
+    end
+
+    $display("PASS scene_cmd_cdc: CDC 40MHz->55MHz, SET_SPRITE, COMMIT, FRAME_ADVANCE y WRITE_BG");
     $finish;
   end
 endmodule
