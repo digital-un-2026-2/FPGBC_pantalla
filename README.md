@@ -28,7 +28,9 @@ Si trabajas en el repositorio principal
   `build/FPGBC_unal_platform/`).
 - **Firmware en C**: incluye [`sw/gfx.h`](sw/gfx.h) y [`sw/gfx.c`](sw/gfx.c)
   siguiendo la plantilla de `firmware/test/scene/` (Makefile + `litex_term`)
-  para controlar sprites, HUD y sincronización con VSync.
+  para controlar sprites, HUD, sincronización con VSync y **carga dinámica** de
+  patrones de sprite, fondo `24 × 24` y fuente del HUD en tiempo de ejecución
+  (sin resintetizar la FPGA por cada juego).
 
 ## Entorno, compilación y carga
 

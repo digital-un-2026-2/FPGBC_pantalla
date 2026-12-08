@@ -130,16 +130,26 @@ En ↓ con `HUD_APPLY = 1`, todo el pendiente anterior al flanco pasa al
 visible. El controlador integrado impide que coincidan una escritura
 y la aplicación en cualquiera de las dos capas.
 
-`PIX_X[6:3]` elige el código del banco visible y
-`{CHAR_CODE[6:0], PIX_Y[2:0]}` direcciona un byte de
-[`hud_font.hex`](../rtl/video_source/hud_font.hex). El bit 7 es el más a
-la izquierda. Los espacios, los códigos fuera de ASCII o sin glifo y los
-bits a cero son transparentes. `HUD_RGB` es `fff080`.
+`NEXT_PIX_X[6:3]` elige el código del siguiente píxel (`PENDING` cuando
+`HUD_APPLY = 1`, `VISIBLE` en el resto) y `{NEXT_CHAR[6:0], NEXT_PIX_Y[2:0]}`
+pre-lee un byte de la memoria `FONT` (inicializada con
+[`hud_font.hex`](../rtl/video_source/hud_font.hex)) en el flanco ↓ de
+`CLK_BYTE` cuando `RST_BYTE || PIX_ADV`, registrando `FONT_ROW` y `CHAR_MSB`.
+Además, un puerto de escritura síncrono (`FONT_WR`, `FONT_ADDR[9:0]`,
+`FONT_DATA[7:0]`) permite recargar glifos en tiempo de ejecución. Al ser tanto
+la lectura como la escritura síncronas en ↓ de `CLK_BYTE`, Yosys infiere una
+BSRAM dual-port (`DPX9B`) manteniendo exactamente el mismo alineamiento ciclo a
+ciclo que la versión combinacional previa. De forma análoga,
+[`background_rom`](../rtl/video_source/background_rom.v) expone `BG_WR`,
+`BG_ADDR[9:0]` y `BG_DATA[23:0]` sobre `COLORS` (BSRAM `DPX9B`), y cada
+[`sprite_layer`](../rtl/video_source/sprite_layer.v) expone `PAT_WR`,
+`PAT_ADDR[4:0]` y `PAT_DATA[7:0]` sobre `PATTERN` (inferido en LUTRAM).
 
-La ROM de glifos es combinacional y se sintetiza como lógica de LUTs. Así
-las máscaras de HUD y sprites usan las coordenadas actuales; al cambiar el
-píxel en ↓, se resuelven con `BG_RGB` y `RGB_PHASE` de la misma posición,
-sin añadir latencia. La mezcla elige el primer píxel opaco en orden HUD,
+El bit 7 de `FONT_ROW` es el píxel más a la izquierda; los espacios, los
+códigos fuera de ASCII (`CHAR_MSB = 1`) o sin glifo y los bits a cero son
+transparentes. `HUD_RGB` es `fff080`. Al cambiar el píxel en ↓, las máscaras de
+HUD y sprites se resuelven con `BG_RGB` y `RGB_PHASE` de la misma posición, sin
+añadir latencia. La mezcla elige el primer píxel opaco en orden HUD,
 sprite 0, sprite 1, sprite 2, fondo; un sprite negro opaco conserva su prioridad.
 [`rgb_word_packer`](../rtl/video_source/rgb_word_packer.v) combina `RGB`
 con `RGB_PHASE` para generar `{G,R}`, `{R,B}` y `{B,G}`.
@@ -151,12 +161,16 @@ El compositor tiene un ciclo completo entre flancos ↓ (18,18 ns).
 #### TOP de publicación de escena
 
 ```text
-productor local ── CMD_VALID, SET_SPRITE, WRITE_HUD, COMMIT ──► scene_commit
-                ◄─ CMD_READY, COMMIT_APPLIED ─────────────────┘     ▲
-                                                                    │
-v_count ── FRAME_ADVANCE ───────────────────────────────────────────┘
-scene_commit ── SPR_WR ────► sprite_table ◄── SPR_* del productor
-             ── HUD_WR ────► hud_layer    ◄── HUD_* del productor
+productor ── CMD_VALID, SET_SPRITE, WRITE_HUD, COMMIT,
+             WRITE_PAT, WRITE_BG, WRITE_FONT ────────────► scene_commit
+          ◄─ CMD_READY, COMMIT_APPLIED ──────────────────┘      ▲
+                                                                │
+v_count ── FRAME_ADVANCE ───────────────────────────────────────┘
+scene_commit ── SPR_WR ────► sprite_table   ◄── SPR_*
+             ── HUD_WR ────► hud_layer      ◄── HUD_*
+             ── PAT_WR ────► sprite0/1/2    ◄── MEM_ADDR[4:0], MEM_DATA[7:0]
+             ── BG_WR  ────► background_rom ◄── MEM_ADDR[9:0], MEM_DATA[23:0]
+             ── FONT_WR ───► hud_layer      ◄── MEM_ADDR[9:0], MEM_DATA[7:0]
              ── SCENE_APPLY ┬► SPR_APPLY
                             └► HUD_APPLY
 ```
@@ -165,10 +179,10 @@ scene_commit ── SPR_WR ────► sprite_table ◄── SPR_* del prod
 `video_source` integra estos bloques en `CLK_BYTE`. Cada señal de comando,
 acuse y control del diagrama es de un bit. Las entradas de datos son
 `SPR_ID[1:0]`, `SPR_X/Y[7:0]` con signo, `SPR_COLOR[23:0]`, `SPR_PATTERN[1:0]`,
-`SPR_ENABLE`, `HUD_COL[3:0]` y `HUD_CHAR[7:0]`. El productor presenta un
-solo selector de operación con `CMD_VALID=1` y mantiene selector y datos
-estables mientras espera, o retira `CMD_VALID` para cancelar una presentación
-no aceptada. No hay cola de entradas.
+`SPR_ENABLE`, `HUD_COL[3:0]`, `HUD_CHAR[7:0]`, `MEM_ADDR[9:0]` y
+`MEM_DATA[23:0]`. El productor presenta un solo selector de operación con
+`CMD_VALID=1` y mantiene selector y datos estables mientras espera, o retira
+`CMD_VALID` para cancelar una presentación no aceptada. No hay cola de entradas.
 
 | Condición antes de ↓ | `CMD_READY` | Acción en ↓ |
 |---|---:|---|
@@ -179,6 +193,9 @@ no aceptada. No hay cola de entradas.
 | Libre, `CMD_VALID=1`, `SET_SPRITE` | 1 | Escribe una entrada pendiente de `sprite_table`. |
 | Libre, `CMD_VALID=1`, `WRITE_HUD` | 1 | Escribe una columna pendiente del HUD (columna 15: sin efecto). |
 | Libre, `CMD_VALID=1`, `COMMIT` | 1 | Marca publicación pendiente, incluso si `FRAME_ADVANCE=1`. |
+| Libre, `CMD_VALID=1`, `WRITE_PAT` | 1 | Escribe `MEM_DATA[7:0]` en `PATTERN[MEM_ADDR[4:0]]` de los 3 sprites (dirección `< 24`). |
+| Libre, `CMD_VALID=1`, `WRITE_BG` | 1 | Escribe `MEM_DATA[23:0]` en `COLORS[MEM_ADDR]` del fondo (dirección `< 576`). |
+| Libre, `CMD_VALID=1`, `WRITE_FONT` | 1 | Escribe `MEM_DATA[7:0]` en `FONT[MEM_ADDR]` de la fuente del HUD (`0..1023`). |
 | Libre, `CMD_VALID=1`, ningún selector o varios | 1 | Transfiere sin efecto. |
 
 Hay un bit de publicación pendiente y un registro de salida para el acuse,
@@ -208,13 +225,17 @@ lecturas por línea activa, incluido el cambio de cuadro.
 #### Puente CDC e integración en el SoC LiteX
 
 Para controlar `video_source` desde una CPU en el dominio `sys` (flanco ↑),
-[`scene_cmd_cdc`](../rtl/video_source/scene_cmd_cdc.v) cruza los comandos y
-datos hacia `CLK_BYTE` (flanco ↓) mediante un protocolo *toggle* `REQ`/`ACK`
-que mantiene el bus estable hasta recibir el acuse, y devuelve sincronizados
-`SYS_CMD_READY` y `SYS_COMMIT_PENDING`. El core LiteX
+[`scene_cmd_cdc`](../rtl/video_source/scene_cmd_cdc.v) cruza los comandos de
+escena (`SET_SPRITE`, `WRITE_HUD`, `COMMIT`) y de carga de memoria gráfica
+(`WRITE_PAT`, `WRITE_BG`, `WRITE_FONT`, junto con `MEM_ADDR[9:0]` y
+`MEM_DATA[23:0]`) hacia `CLK_BYTE` (flanco ↓) mediante un protocolo *toggle*
+`REQ`/`ACK` que mantiene el bus estable hasta recibir el acuse, y devuelve
+sincronizados `SYS_CMD_READY` y `SYS_COMMIT_PENDING` (este último solo se
+activa para `COMMIT`). El core LiteX
 [`VideoSceneMIPIDSIPHY`](../gateware/cores/video_scene.py) empaqueta este
 puente junto con `video_source`, `mipi_tx`, `init_sequencer`, `panel_startup` y
-`phy_core`, y expone los CSRs usados por el driver en C (`sw/gfx.h`,
+`phy_core`, y expone los CSRs (`sprite_cfg`, `sprite_color`, `hud_cfg`,
+`mem_addr`, `mem_data`, `cmd` y `status`) usados por el driver en C (`sw/gfx.h`,
 `sw/gfx.c`). Consulta la [guía de la API gráfica](api_grafica.md) para la
 integración del juego.
 
