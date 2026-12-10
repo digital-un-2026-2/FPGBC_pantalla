@@ -64,7 +64,10 @@ module sprite_layer_TB;
     comprobar_raster(89, 10, 1, 24'hff8800, 2);
     comprobar_raster(89, 10, 1, 24'hff8800, 3);
 
-    // Escritura dinámica de patrón: sobrescribe fila 0 del patrón 0 con 8'b1010_0101.
+    // Escritura dinámica de patrón: el productor (scene_commit) presenta PAT_WR
+    // tras negedge CLK_BYTE y lo retira en el siguiente negedge; sprite_layer
+    // captura en el posedge intermedio (RAM16SDP4 sobre el reloj global).
+    @(negedge CLK_BYTE); #1;
     PAT_WR = 1;
     PAT_ADDR = 5'd0;
     PAT_DATA = 8'b1010_0101;
