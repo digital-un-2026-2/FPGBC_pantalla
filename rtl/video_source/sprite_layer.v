@@ -21,7 +21,10 @@ module sprite_layer (
     $readmemh("sprite_cannon.hex", PATTERN, 16, 23);
   end
 
-  always @(negedge CLK_BYTE) begin
+  // RAM16SDP4 de Gowin es de flanco de subida; muestrear en posedge CLK_BYTE usa
+  // el reloj global directamente (sin LUT inversor) con ~9 ns de setup y hold
+  // frente a PAT_WR/PAT_ADDR/PAT_DATA generados en negedge CLK_BYTE.
+  always @(posedge CLK_BYTE) begin
     if (PAT_WR && (PAT_ADDR < 5'd24)) PATTERN[PAT_ADDR] <= PAT_DATA;
   end
   // El rango completo de la resta es −127…255, incluso fuera del raster visible.

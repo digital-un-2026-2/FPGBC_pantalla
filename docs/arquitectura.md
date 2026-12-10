@@ -143,7 +143,13 @@ ciclo que la versión combinacional previa. De forma análoga,
 [`background_rom`](../rtl/video_source/background_rom.v) expone `BG_WR`,
 `BG_ADDR[9:0]` y `BG_DATA[23:0]` sobre `COLORS` (BSRAM `DPX9B`), y cada
 [`sprite_layer`](../rtl/video_source/sprite_layer.v) expone `PAT_WR`,
-`PAT_ADDR[4:0]` y `PAT_DATA[7:0]` sobre `PATTERN` (inferido en LUTRAM).
+`PAT_ADDR[4:0]` y `PAT_DATA[7:0]` sobre `PATTERN` (inferido en LUTRAM
+`RAM16SDP4`, que en Gowin solo dispone de reloj por flanco ↑). Por esa razón,
+`sprite_layer` registra la escritura de `PATTERN` en `posedge CLK_BYTE`: así
+las 12 celdas `RAM16SDP4` comparten directamente la red global de `CLK_BYTE`
+(sin inversor `LUT1` ni *skew* respecto a `scene_cmd_cdc`/`scene_commit`) y
+muestrean `PAT_WR`, `PAT_ADDR` y `PAT_DATA` justo a mitad del ciclo generado en
+↓ de `CLK_BYTE` (~9 ns de margen tanto de *setup* como de *hold*).
 
 El bit 7 de `FONT_ROW` es el píxel más a la izquierda; los espacios, los
 códigos fuera de ASCII (`CHAR_MSB = 1`) o sin glifo y los bits a cero son
