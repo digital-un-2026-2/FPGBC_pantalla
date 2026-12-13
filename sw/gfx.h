@@ -24,8 +24,9 @@
 #define GFX_BG_H          24u
 #define GFX_BG_PIXELS     (GFX_BG_W * GFX_BG_H)
 
-/* Barra HUD superior: 15 columnas (0..14), ASCII de 7 bits (128 glifos 8x8). */
+/* Rejilla de texto HUD: 15 columnas (0..14) x 15 filas (0..14), ASCII de 7 bits (128 glifos 8x8). */
 #define GFX_HUD_COLS      15u
+#define GFX_HUD_ROWS      15u
 #define GFX_FONT_GLYPHS   128u
 #define GFX_FONT_ROWS     8u
 
@@ -42,10 +43,14 @@ void gfx_sprite_set(uint8_t id, int8_t x, int8_t y,
                     uint8_t pattern, uint32_t rgb888, bool enable);
 void gfx_sprite_hide(uint8_t id);
 
-/* Control del HUD (escriben en tabla sombra hasta gfx_commit). */
+/* Control del HUD (fila 0 publica en gfx_commit; filas 1..14 escriben en rejilla). */
 void gfx_hud_putc(uint8_t col, char c);
 void gfx_hud_puts(uint8_t col, const char *s);
 void gfx_hud_u16(uint8_t col, uint16_t value, uint8_t digits);
+void gfx_hud_putc_at(uint8_t col, uint8_t row, char c);
+void gfx_hud_puts_at(uint8_t col, uint8_t row, const char *s);
+void gfx_hud_clear_row(uint8_t row);
+void gfx_hud_clear_all(void);
 
 /* Carga dinámica de patrones de sprite, fondo y fuente del HUD. */
 void gfx_pattern_load(uint8_t pattern_id, const uint8_t rows[8]);

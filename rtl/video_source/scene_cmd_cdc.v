@@ -8,6 +8,7 @@ module scene_cmd_cdc (
     input SYS_SET_SPRITE,
     input SYS_WRITE_HUD,
     input SYS_COMMIT,
+    input [3:0] SYS_HUD_ROW,
     input [3:0] SYS_HUD_COL,
     input [7:0] SYS_HUD_CHAR,
     input [1:0] SYS_SPR_ID,
@@ -34,6 +35,7 @@ module scene_cmd_cdc (
     output BYTE_SET_SPRITE,
     output BYTE_WRITE_HUD,
     output BYTE_COMMIT,
+    output [3:0] BYTE_HUD_ROW,
     output [3:0] BYTE_HUD_COL,
     output [7:0] BYTE_HUD_CHAR,
     output [1:0] BYTE_SPR_ID,
@@ -58,6 +60,7 @@ module scene_cmd_cdc (
   reg HOLD_SET_SPRITE;
   reg HOLD_WRITE_HUD;
   reg HOLD_COMMIT;
+  reg [3:0] HOLD_HUD_ROW;
   reg [3:0] HOLD_HUD_COL;
   reg [7:0] HOLD_HUD_CHAR;
   reg [1:0] HOLD_SPR_ID;
@@ -96,6 +99,7 @@ module scene_cmd_cdc (
       HOLD_SET_SPRITE    <= 1'b0;
       HOLD_WRITE_HUD     <= 1'b0;
       HOLD_COMMIT        <= 1'b0;
+      HOLD_HUD_ROW       <= 4'd0;
       HOLD_HUD_COL       <= 4'd0;
       HOLD_HUD_CHAR      <= 8'd0;
       HOLD_SPR_ID        <= 2'd0;
@@ -122,6 +126,7 @@ module scene_cmd_cdc (
         HOLD_SET_SPRITE  <= SYS_SET_SPRITE;
         HOLD_WRITE_HUD   <= SYS_WRITE_HUD;
         HOLD_COMMIT      <= SYS_COMMIT;
+        HOLD_HUD_ROW     <= SYS_HUD_ROW;
         HOLD_HUD_COL     <= SYS_HUD_COL;
         HOLD_HUD_CHAR    <= SYS_HUD_CHAR;
         HOLD_SPR_ID      <= SYS_SPR_ID;
@@ -148,6 +153,7 @@ module scene_cmd_cdc (
   assign BYTE_SET_SPRITE  = HOLD_SET_SPRITE;
   assign BYTE_WRITE_HUD   = HOLD_WRITE_HUD;
   assign BYTE_COMMIT      = HOLD_COMMIT;
+  assign BYTE_HUD_ROW     = HOLD_HUD_ROW;
   assign BYTE_HUD_COL     = HOLD_HUD_COL;
   assign BYTE_HUD_CHAR    = HOLD_HUD_CHAR;
   assign BYTE_SPR_ID      = HOLD_SPR_ID;

@@ -121,20 +121,31 @@ esperando `CMD_READY` para ambas transferencias. En el límite de cuadro
 la X visible avanza una posición lógica (6 píxeles del LCD), de 12 a 48
 y regresa a 12.
 
-[`hud_layer`](../rtl/video_source/hud_layer.v) añade una fila de 15 caracteres
-de 8 × 8 en `PIX_Y=0…7`. Dos bancos de 15 registros de 8 bits, pendiente y
-visible, cargan `PUNTOS:0000` seguido de cuatro espacios con `RST_BYTE` alto
-en ↓ de `CLK_BYTE`. Fuera del reset, en cada ↓ con `HUD_WR = 1`, `HUD_CHAR[7:0]`
-se escribe en la posición pendiente `HUD_COL[3:0]`; la columna 15 se ignora.
-En ↓ con `HUD_APPLY = 1`, todo el pendiente anterior al flanco pasa al
-visible. El controlador integrado impide que coincidan una escritura
-y la aplicación en cualquiera de las dos capas.
+[`hud_layer`](../rtl/video_source/hud_layer.v) ofrece una rejilla de texto de
+15 columnas × 15 filas de glifos de 8 × 8 (`PIX_X=0…119`, `PIX_Y=0…119`). Para
+mantener compatibilidad total con la API y los bancos de prueba originales de
+una sola fila:
 
-`NEXT_PIX_X[6:3]` elige el código del siguiente píxel (`PENDING` cuando
-`HUD_APPLY = 1`, `VISIBLE` en el resto) y `{NEXT_CHAR[6:0], NEXT_PIX_Y[2:0]}`
-pre-lee un byte de la memoria `FONT` (inicializada con
-[`hud_font.hex`](../rtl/video_source/hud_font.hex)) en el flanco ↓ de
-`CLK_BYTE` cuando `RST_BYTE || PIX_ADV`, registrando `FONT_ROW` y `CHAR_MSB`.
+- **Fila `0` (`HUD_ROW = 0`, `PIX_Y=0…7`):** conserva dos bancos de 15 registros
+  de 8 bits (`PENDING` y `VISIBLE`) que cargan `PUNTOS:0000` seguido de cuatro
+  espacios con `RST_BYTE` alto en ↓ de `CLK_BYTE`. Con `HUD_WR = 1` y
+  `HUD_ROW = 0`, `HUD_CHAR[7:0]` se escribe en `PENDING[HUD_COL]`; en ↓ con
+  `HUD_APPLY = 1`, todo el banco pendiente pasa al visible de forma atómica.
+- **Filas `1..14` (`HUD_ROW = 1…14`, `PIX_Y=8…119`):** se almacenan en una
+  memoria síncrona `TEXT_MEM[0:255]` (`1` BSRAM SDP indexada por
+  `{HUD_ROW, HUD_COL}`) inicializada con espacios (`0x20`). Un registro
+  `EXT_HUD_EN` arranca en `0` tras `RST_BYTE` (manteniendo filas `1..14`
+  transparentes) y pasa a `1` al recibir la primera escritura válida con
+  `HUD_ROW != 0`. Como `v_count` mantiene estables `NEXT_PIX_X/Y` durante nueve
+  ciclos de `CLK_BYTE` antes de `PIX_ADV`, `TEXT_RD_CHAR` pre-lee el carácter de
+  la celda siguiente en cada ↓ y queda listo ocho ciclos antes de indexar `FONT`.
+
+Para el siguiente píxel, `NEXT_CHAR` selecciona `PENDING`/`VISIBLE` si
+`NEXT_PIX_Y[6:3] == 0` o `TEXT_RD_CHAR` si `EXT_HUD_EN = 1` en las filas
+`1..14`. Con `{NEXT_CHAR[6:0], NEXT_PIX_Y[2:0]}` se pre-lee un byte de la
+memoria `FONT` (inicializada con [`hud_font.hex`](../rtl/video_source/hud_font.hex))
+en el flanco ↓ de `CLK_BYTE` cuando `RST_BYTE || PIX_ADV`, registrando
+`FONT_ROW` y `CHAR_MSB`.
 Además, un puerto de escritura síncrono (`FONT_WR`, `FONT_ADDR[9:0]`,
 `FONT_DATA[7:0]`) permite recargar glifos en tiempo de ejecución. Al ser tanto
 la lectura como la escritura síncronas en ↓ de `CLK_BYTE`, Yosys infiere una

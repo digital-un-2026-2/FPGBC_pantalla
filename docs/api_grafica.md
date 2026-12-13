@@ -114,6 +114,7 @@ Si tu juego no usa alguno de los sprites desde el arranque, ocúltalo explícita
 | `GFX_BG_W`, `GFX_BG_H` | `24` | Ancho y alto de la rejilla de fondo RGB888 (escalada ×5 a `120 × 120`) |
 | `GFX_BG_PIXELS` | `576` | Total de píxeles del fondo (`24 × 24`) |
 | `GFX_HUD_COLS` | `15` | Columnas de texto en el HUD (`col = 0..14`) |
+| `GFX_HUD_ROWS` | `15` | Filas de texto en el HUD (`row = 0..14`; fila `0` con doble banco atómico y filas `1..14` en rejilla completa) |
 | `GFX_FONT_GLYPHS` | `128` | Glifos ASCII de 7 bits en la memoria de fuente (`0..127`) |
 | `GFX_FONT_ROWS` | `8` | Filas de 8 bits por cada glifo del HUD |
 | `GFX_RGB(r, g, b)` | 24 bits | Construye un color RGB888 (ej. `GFX_RGB(255, 0, 128)`) |
@@ -148,15 +149,20 @@ void gfx_sprite_hide(uint8_t id);
 - `enable`: `true` para mostrarlo, `false` para ocultarlo.
 - `gfx_sprite_hide(id)` es un atajo equivalente a llamar `gfx_sprite_set(id, ..., false)`.
 
-### HUD (texto superior)
+### HUD (rejilla de texto 15 × 15)
 
 ```c
 void gfx_hud_putc(uint8_t col, char c);
 void gfx_hud_puts(uint8_t col, const char *s);
 void gfx_hud_u16(uint8_t col, uint16_t value, uint8_t digits);
+void gfx_hud_putc_at(uint8_t col, uint8_t row, char c);
+void gfx_hud_puts_at(uint8_t col, uint8_t row, const char *s);
+void gfx_hud_clear_row(uint8_t row);
+void gfx_hud_clear_all(void);
 ```
 
-- `col`: columna inicial (`0..14`; columnas fuera de rango se ignoran). Al reiniciar, el HUD muestra `"PUNTOS:0000    "`.
+- `col`: columna (`0..14`; columnas fuera de rango se ignoran). Al reiniciar, la fila `0` muestra `"PUNTOS:0000    "` y las filas `1..14` permanecen transparentes hasta su primera escritura.
+- `row`: fila (`0..14`). La fila `0` conserva publicación atómica al hacer `gfx_commit()`; las filas `1..14` escriben directamente en la memoria de rejilla `15 × 15`.
 - `c`: carácter ASCII de 7 bits (`0..127`).
 - `gfx_hud_u16(7, 42, 4)` escribe `"0042"` a partir de la columna 7 (acepta de 1 a 5 dígitos, rellena con ceros a la izquierda y recorta si supera la columna 14).
 

@@ -54,27 +54,51 @@ void gfx_sprite_hide(uint8_t id) {
     gfx_sprite_set(id, 0, 0, 0u, 0u, false);
 }
 
-void gfx_hud_putc(uint8_t col, char c) {
-    if (col >= GFX_HUD_COLS) {
+void gfx_hud_putc_at(uint8_t col, uint8_t row, char c) {
+    if (col >= GFX_HUD_COLS || row >= GFX_HUD_ROWS) {
         return;
     }
 
     uint32_t cfg =
         (((uint32_t)(col & 0xFu))          << CSR_VIDEO_SCENE_HUD_CFG_COL_OFFSET)  |
-        (((uint32_t)((uint8_t)c & 0x7Fu))  << CSR_VIDEO_SCENE_HUD_CFG_CHAR_OFFSET);
+        (((uint32_t)((uint8_t)c & 0x7Fu))  << CSR_VIDEO_SCENE_HUD_CFG_CHAR_OFFSET) |
+        (((uint32_t)(row & 0xFu))          << CSR_VIDEO_SCENE_HUD_CFG_ROW_OFFSET);
 
     gfx_wait_cmd_ready();
     video_scene_hud_cfg_write(cfg);
     video_scene_cmd_write(GFX_OP_WRITE_HUD);
 }
 
-void gfx_hud_puts(uint8_t col, const char *s) {
-    if (s == 0) {
+void gfx_hud_puts_at(uint8_t col, uint8_t row, const char *s) {
+    if (s == 0 || row >= GFX_HUD_ROWS) {
         return;
     }
     while (*s != '\0' && col < GFX_HUD_COLS) {
-        gfx_hud_putc(col++, *s++);
+        gfx_hud_putc_at(col++, row, *s++);
     }
+}
+
+void gfx_hud_clear_row(uint8_t row) {
+    if (row >= GFX_HUD_ROWS) {
+        return;
+    }
+    for (uint8_t col = 0u; col < GFX_HUD_COLS; ++col) {
+        gfx_hud_putc_at(col, row, ' ');
+    }
+}
+
+void gfx_hud_clear_all(void) {
+    for (uint8_t row = 0u; row < GFX_HUD_ROWS; ++row) {
+        gfx_hud_clear_row(row);
+    }
+}
+
+void gfx_hud_putc(uint8_t col, char c) {
+    gfx_hud_putc_at(col, 0u, c);
+}
+
+void gfx_hud_puts(uint8_t col, const char *s) {
+    gfx_hud_puts_at(col, 0u, s);
 }
 
 void gfx_hud_u16(uint8_t col, uint16_t value, uint8_t digits) {
