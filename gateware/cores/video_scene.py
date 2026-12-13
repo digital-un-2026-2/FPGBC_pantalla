@@ -104,6 +104,7 @@ class VideoSceneMIPIDSIPHY(LiteXModule):
         self._hud_cfg = CSRStorage(fields=[
             CSRField("col",  size=4, description="Columna HUD (0..14)."),
             CSRField("char", size=8, description="Código ASCII de 7 bits."),
+            CSRField("row",  size=4, description="Fila HUD (0..14)."),
         ])
         self._mem_addr = CSRStorage(10, description="Dirección destino: patrón (0..23), fondo (0..575) o fuente (0..1023).")
         self._mem_data = CSRStorage(24, description="Dato: [7:0] patrón/fuente, [23:0] RGB888 fondo.")
@@ -141,6 +142,7 @@ class VideoSceneMIPIDSIPHY(LiteXModule):
         byte_set_sprite    = Signal()
         byte_write_hud     = Signal()
         byte_commit        = Signal()
+        byte_hud_row       = Signal(4)
         byte_hud_col       = Signal(4)
         byte_hud_char      = Signal(8)
         byte_spr_id        = Signal(2)
@@ -199,6 +201,7 @@ class VideoSceneMIPIDSIPHY(LiteXModule):
                 i_SYS_SET_SPRITE     = (self._cmd.fields.op == 3),
                 i_SYS_WRITE_HUD      = (self._cmd.fields.op == 2),
                 i_SYS_COMMIT         = (self._cmd.fields.op == 1),
+                i_SYS_HUD_ROW        = self._hud_cfg.fields.row,
                 i_SYS_HUD_COL        = self._hud_cfg.fields.col,
                 i_SYS_HUD_CHAR       = self._hud_cfg.fields.char,
                 i_SYS_SPR_ID         = self._sprite_cfg.fields.id,
@@ -221,6 +224,7 @@ class VideoSceneMIPIDSIPHY(LiteXModule):
                 o_BYTE_SET_SPRITE    = byte_set_sprite,
                 o_BYTE_WRITE_HUD     = byte_write_hud,
                 o_BYTE_COMMIT        = byte_commit,
+                o_BYTE_HUD_ROW       = byte_hud_row,
                 o_BYTE_HUD_COL       = byte_hud_col,
                 o_BYTE_HUD_CHAR      = byte_hud_char,
                 o_BYTE_SPR_ID        = byte_spr_id,
@@ -243,6 +247,7 @@ class VideoSceneMIPIDSIPHY(LiteXModule):
                 i_SET_SPRITE     = byte_set_sprite,
                 i_WRITE_HUD      = byte_write_hud,
                 i_COMMIT         = byte_commit,
+                i_HUD_ROW        = byte_hud_row,
                 i_HUD_COL        = byte_hud_col,
                 i_HUD_CHAR       = byte_hud_char,
                 i_SPR_ID         = byte_spr_id,

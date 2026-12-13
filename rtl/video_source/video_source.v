@@ -8,6 +8,7 @@ module video_source (
     input SET_SPRITE,
     input WRITE_HUD,
     input COMMIT,
+    input [3:0] HUD_ROW,
     input [3:0] HUD_COL,
     input [7:0] HUD_CHAR,
     input [1:0] SPR_ID,
@@ -105,7 +106,7 @@ module video_source (
   );
   hud_layer hud (
       .CLK_BYTE(CLK_BYTE), .RST_BYTE(RST_BYTE),
-      .HUD_WR(HUD_WR), .HUD_COL(HUD_COL), .HUD_CHAR(HUD_CHAR), .HUD_APPLY(SCENE_APPLY),
+      .HUD_WR(HUD_WR), .HUD_ROW(HUD_ROW), .HUD_COL(HUD_COL), .HUD_CHAR(HUD_CHAR), .HUD_APPLY(SCENE_APPLY),
       .FONT_WR(FONT_WR), .FONT_ADDR(MEM_ADDR), .FONT_DATA(MEM_DATA[7:0]),
       .PIX_ADV(PIX_ADV), .NEXT_PIX_X(NEXT_PIX_X), .NEXT_PIX_Y(NEXT_PIX_Y),
       .PIX_X(PIX_X), .PIX_Y(PIX_Y), .HUD_OPAQUE(HUD_OPAQUE), .HUD_RGB(HUD_RGB)

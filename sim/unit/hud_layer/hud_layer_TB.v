@@ -6,6 +6,7 @@ module hud_layer_TB;
 
   reg RST_BYTE = 1;
   reg HUD_WR = 0, HUD_APPLY = 0;
+  reg [3:0] HUD_ROW = 0;
   reg [3:0] HUD_COL = 0;
   reg [7:0] HUD_CHAR = 0;
   reg FONT_WR = 0;
@@ -127,7 +128,31 @@ module hud_layer_TB;
     for (integer x = 0; x < 8; x = x + 1)
       check_pixel(14*8 + x, 3, FONT_DATA[7 - x]);
 
-    $display("PASS: HUD, reset, columna 15, escritura/publicación, 128 ASCII y FONT_WR");
+    // Escritura en filas 1..14 (HUD multifila 15x15).
+    HUD_ROW = 4'd3;
+    HUD_COL = 4'd5;
+    HUD_CHAR = "A";
+    HUD_WR = 1;
+    @(negedge CLK_BYTE); #1;
+    HUD_WR = 0;
+    HUD_ROW = 4'd0;
+    // Simula la ventana de 9 ciclos de v_count antes de PIX_ADV (1 ciclo basta para TEXT_MEM).
+    for (integer x = 0; x < 8; x = x + 1) begin
+      NEXT_PIX_X = 5*8 + x;
+      NEXT_PIX_Y = 3*8 + 3;
+      @(negedge CLK_BYTE); #1;
+      check_pixel(5*8 + x, 3*8 + 3, FONT_DATA[7 - x]);
+    end
+    // Reset vuelve a ocultar filas 1..14 (EXT_HUD_EN = 0).
+    RST_BYTE = 1;
+    @(negedge CLK_BYTE); #1;
+    RST_BYTE = 0;
+    NEXT_PIX_X = 5*8 + 0;
+    NEXT_PIX_Y = 3*8 + 3;
+    @(negedge CLK_BYTE); #1;
+    check_pixel(5*8 + 0, 3*8 + 3, 0);
+
+    $display("PASS: HUD 15x15, reset, columna 15, escritura/publicación, 128 ASCII y FONT_WR");
     $finish;
   end
 endmodule
